@@ -1,0 +1,27 @@
+{
+  "name": "cymanager",
+  "version": "0.4.0",
+  "description": "Wielermanagementspel – fase 4: speelbare webapp",
+  "scripts": {
+    "build-db": "node --no-warnings --import tsx src/import/build.ts",
+    "browse": "node --no-warnings --import tsx src/server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "sim": "node --no-warnings --import tsx src/sim/cli.ts",
+    "calibrate": "node --no-warnings --import tsx src/sim/calibrate.ts",
+    "season": "node --no-warnings --import tsx src/game/cli.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  }
+}

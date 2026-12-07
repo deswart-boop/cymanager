@@ -1,0 +1,145 @@
+-- Speltabellen (bovenop de startdata in dezelfde database)
+
+CREATE TABLE IF NOT EXISTS game (
+  key   TEXT PRIMARY KEY,
+  value TEXT
+);
+
+-- Toestand per renner
+CREATE TABLE IF NOT EXISTS rider_state (
+  rider_id      INTEGER PRIMARY KEY REFERENCES riders(id),
+  form_base     REAL NOT NULL DEFAULT 1,   -- langzame vormschommeling
+  fatigue       REAL NOT NULL DEFAULT 0,   -- 0..1
+  injury_until  TEXT,                      -- datum hersteld
+  injury        TEXT,                      -- omschrijving
+  race_days     INTEGER NOT NULL DEFAULT 0,
+  target_days   INTEGER NOT NULL DEFAULT 60,
+  busy_until    TEXT,                      -- in koers t/m deze datum
+  leader        INTEGER NOT NULL DEFAULT 0,
+  peaks         TEXT,                      -- JSON: [{date, race}]
+  program       TEXT                       -- JSON: [race_id] (kopmannen WT/PRT)
+);
+
+-- Deelnemende ploegen per koers
+CREATE TABLE IF NOT EXISTS entries (
+  race_id  TEXT NOT NULL,
+  team_id  TEXT NOT NULL,
+  how      TEXT NOT NULL,                  -- verplicht | automatisch | wildcard | open
+  PRIMARY KEY (race_id, team_id)
+);
+
+-- Status per koers
+CREATE TABLE IF NOT EXISTS race_state (
+  race_id     TEXT PRIMARY KEY,
+  status      TEXT NOT NULL DEFAULT 'gepland', -- gepland | ingeschreven | verreden
+  winner_id   INTEGER,
+  starters    INTEGER
+);
+
+-- Startlijst
+CREATE TABLE IF NOT EXISTS startlist (
+  race_id  TEXT NOT NULL,
+  rider_id INTEGER NOT NULL,
+  team_id  TEXT NOT NULL,
+  role     TEXT,
+  PRIMARY KEY (race_id, rider_id)
+);
+
+-- Uitslag per rit
+CREATE TABLE IF NOT EXISTS results (
+  race_id  TEXT NOT NULL,
+  stage_no INTEGER NOT NULL,      -- volgorde-index binnen de koers (0..)
+  rider_id INTEGER NOT NULL,
+  rank     INTEGER NOT NULL,      -- 0 = niet aangekomen
+  time     INTEGER,
+  gap      INTEGER,
+  status   TEXT,
+  in_break INTEGER,
+  PRIMARY KEY (race_id, stage_no, rider_id)
+);
+CREATE INDEX IF NOT EXISTS results_rider ON results(rider_id);
+
+-- Eindklassementen
+CREATE TABLE IF NOT EXISTS classifications (
+  race_id  TEXT NOT NULL,
+  kind     TEXT NOT NULL,         -- gc | points | kom | youth
+  rank     INTEGER NOT NULL,
+  rider_id INTEGER NOT NULL,
+  value    INTEGER,
+  PRIMARY KEY (race_id, kind, rank)
+);
+
+-- Verslagen
+CREATE TABLE IF NOT EXISTS reports (
+  race_id  TEXT NOT NULL,
+  stage_no INTEGER NOT NULL,
+  label    TEXT,
+  date     TEXT,
+  finish   TEXT,
+  text     TEXT,                  -- JSON-array van alinea's
+  PRIMARY KEY (race_id, stage_no)
+);
+
+-- UCI-punten
+CREATE TABLE IF NOT EXISTS uci_points (
+  rider_id INTEGER NOT NULL,
+  team_id  TEXT,
+  race_id  TEXT NOT NULL,
+  date     TEXT NOT NULL,
+  points   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS uci_rider ON uci_points(rider_id);
+
+-- Postvak
+CREATE TABLE IF NOT EXISTS messages (
+  id      INTEGER PRIMARY KEY,
+  date    TEXT NOT NULL,
+  kind    TEXT NOT NULL,          -- uitnodiging | uitslag | blessure | info
+  title   TEXT NOT NULL,
+  body    TEXT,
+  ref     TEXT,
+  read    INTEGER NOT NULL DEFAULT 0
+);
+
+-- Logboek van vorm (wekelijks), voor grafiekjes
+CREATE TABLE IF NOT EXISTS form_log (
+  rider_id INTEGER NOT NULL,
+  date     TEXT NOT NULL,
+  form     REAL,
+  fatigue  REAL,
+  PRIMARY KEY (rider_id, date)
+);
+
+-- ===== Fase 4: speler =====
+-- Aanbiedingen aan de manager (spelstart)
+CREATE TABLE IF NOT EXISTS offers (
+  id      INTEGER PRIMARY KEY,
+  team_id TEXT NOT NULL,
+  salary  INTEGER NOT NULL,
+  budget  INTEGER NOT NULL,
+  goals   TEXT NOT NULL,                 -- JSON
+  status  TEXT NOT NULL DEFAULT 'open'   -- open | geaccepteerd | afgewezen
+);
+
+-- Uitnodigingen en aanmeldingen van de spelersploeg
+CREATE TABLE IF NOT EXISTS player_requests (
+  race_id  TEXT PRIMARY KEY,
+  kind     TEXT NOT NULL,                -- uitnodiging | aanmelding
+  status   TEXT NOT NULL,                -- uitgenodigd | geaccepteerd | geweigerd | verlopen | aangemeld | ingeschreven | afgewezen
+  created  TEXT NOT NULL,
+  deadline TEXT
+);
+
+-- Selectie en plan per koers (spelersploeg)
+CREATE TABLE IF NOT EXISTS player_selection (
+  race_id  TEXT NOT NULL,
+  rider_id INTEGER NOT NULL,
+  PRIMARY KEY (race_id, rider_id)
+);
+CREATE TABLE IF NOT EXISTS race_plan (
+  race_id     TEXT PRIMARY KEY,
+  tactic      TEXT NOT NULL DEFAULT 'auto',
+  kopman_id   INTEGER,
+  sprinter_id INTEGER,
+  by          TEXT NOT NULL              -- speler | ploegleider
+);

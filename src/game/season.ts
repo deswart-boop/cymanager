@@ -1,0 +1,447 @@
+/**
+ * Seizoenslus: dag voor dag doorspelen.
+ * - 21 dagen voor een koers: deelnemende ploegen (UCI-regels, uitnodigingen)
+ * - op de startdag: selectie per ploeg, simulatie, opslag van uitslagen, verslagen, punten
+ * - elke dag: herstel, ziekte, vorm
+ */
+import { DatabaseSync } from 'node:sqlite';
+import { rng, hashSeed, addDays, daysBetween, type Rng } from '../import/util.ts';
+import { toSimRider } from '../sim/load.ts';
+import { simulateRace, type RaceResult } from '../sim/race.ts';
+import { stageReport } from '../sim/report.ts';
+import type { SimRider } from '../sim/types.ts';
+import { loadRaceSpecs, raceFit, sprintFit, type RaceSpec } from './fit.ts';
+import { continentOf, fieldSize, importance, countryName } from './world.ts';
+import { savePath, SEASON_START } from './setup.ts';
+import { offerInvitations, eligibleFor, needsInvite, getPlan, SELECT_LEAD } from './manager.ts';
+import type { Tactic } from '../sim/types.ts';
+
+interface State { form_base: number; fatigue: number; injury_until: string | null; injury: string | null; race_days: number; target_days: number;
+  busy_until: string | null; leader: number; peaks: { date: string; race: string }[]; program: string[] }
+interface Team { id: string; name: string; class: string; country: string | null; strength: number; riders: number[] }
+
+const ENTRY_LEAD = 21;
+const STAGE_LOAD = (kind: string, profile: number) => kind !== 'road' ? 0.035 : [0, 0.03, 0.05, 0.06, 0.09, 0.11][profile] ?? 0.05;
+
+export class Season {
+  db: DatabaseSync;
+  date: string;
+  seed: number;
+  focus: string | null;
+  manual = false;          // speler bestuurt de focusploeg
+  phase = 'spel';
+  R: Rng;
+  riders = new Map<number, SimRider & { teamClass: string; avg: number }>();
+  state = new Map<number, State>();
+  teams = new Map<string, Team>();
+  specs: RaceSpec[];
+  specById = new Map<string, RaceSpec>();
+  entries = new Map<string, Map<string, string>>();          // race -> team -> how
+  committed = new Map<string, Map<string, number>>();         // team -> date -> renners vastgelegd
+  status = new Map<string, string>();
+  fitCache = new Map<string, number>();
+  log: string[] = [];
+
+  constructor(public name: string) {
+    this.db = new DatabaseSync(savePath(name));
+    const g = Object.fromEntries((this.db.prepare('SELECT key, value FROM game').all() as any[]).map(r => [r.key, r.value]));
+    this.date = g.date ?? SEASON_START; this.seed = +g.seed; this.focus = g.focus_team ?? null;
+    this.manual = g.control === 'speler' && !!this.focus; this.phase = g.phase ?? 'spel';
+    this.R = rng(hashSeed(`${this.seed}-${this.date}`));
+    for (const row of this.db.prepare(`SELECT r.*, COALESCE(t.name, 'Zonder ploeg') team_name, COALESCE(t.class, 'FA') team_class FROM riders r LEFT JOIN teams t ON t.id = r.team_id`).all() as any[]) {
+      this.riders.set(row.id, { ...toSimRider(row), teamClass: row.team_class, avg: row.average });
+    }
+    for (const s of this.db.prepare('SELECT * FROM rider_state').all() as any[]) this.state.set(s.rider_id, { ...s, peaks: JSON.parse(s.peaks || '[]'), program: JSON.parse(s.program || '[]') });
+    for (const t of this.db.prepare('SELECT * FROM teams').all() as any[]) this.teams.set(t.id, { ...t, strength: 0, riders: [] });
+    for (const r of this.riders.values()) this.teams.get(r.teamId)?.riders.push(r.id);
+    for (const t of this.teams.values()) {
+      const avgs = t.riders.map(id => this.riders.get(id)!.avg).sort((a, b) => b - a).slice(0, 8);
+      t.strength = avgs.reduce((a, b) => a + b, 0) / Math.max(1, avgs.length);
+    }
+    this.specs = loadRaceSpecs(this.db);
+    for (const s of this.specs) this.specById.set(s.race.id, s);
+    for (const e of this.db.prepare('SELECT * FROM entries').all() as any[]) {
+      (this.entries.get(e.race_id) ?? this.entries.set(e.race_id, new Map()).get(e.race_id)!).set(e.team_id, e.how);
+      this.commit(e.team_id, this.specById.get(e.race_id)!);
+    }
+    for (const s of this.db.prepare('SELECT race_id, status FROM race_state').all() as any[]) this.status.set(s.race_id, s.status);
+  }
+
+  // --------------------------------------------------------------- hulp
+  private commit(teamId: string, spec: RaceSpec, sign = 1) {
+    const n = fieldSize(spec.race.class, spec.race.id, !!spec.race.is_stage_race).perTeam * sign;
+    const m = this.committed.get(teamId) ?? this.committed.set(teamId, new Map()).get(teamId)!;
+    for (let d = spec.race.start_date; d <= spec.race.end_date; d = addDays(d, 1)) m.set(d, (m.get(d) ?? 0) + n);
+  }
+  /** Totaal aantal renner-koersdagen dat een ploeg per seizoen wil rijden */
+  budget(t: Team) { return t.riders.length * (t.class === 'WT' ? 64 : t.class === 'PRT' ? 60 : 52); }
+  usedBudget(teamId: string) { let n = 0; for (const v of this.committed.get(teamId)?.values() ?? []) n += v; return n; }
+  private capacityOk(teamId: string, spec: RaceSpec, mandatory = false) {
+    const t = this.teams.get(teamId)!; const per = fieldSize(spec.race.class, spec.race.id, !!spec.race.is_stage_race).perTeam;
+    const m = this.committed.get(teamId);
+    if (!mandatory) {
+      const days = daysBetween(spec.race.start_date, spec.race.end_date) + 1;
+      const progress = Math.min(1, Math.max(0.08, (daysBetween(SEASON_START, spec.race.start_date) + 30) / 300));
+      if (this.usedBudget(teamId) + per * days > this.budget(t) * progress) return false;
+    }
+    for (let d = spec.race.start_date; d <= spec.race.end_date; d = addDays(d, 1)) {
+      const used = m?.get(d) ?? 0;
+      if (used + per > t.riders.length - 2) return false;
+      if (t.class === 'CT' && used > 0) return false;   // Continental-ploegen: één koers tegelijk
+    }
+    return true;
+  }
+  fit(riderId: number, spec: RaceSpec): number {
+    const k = `${riderId}|${spec.race.id}`;
+    let v: number | undefined = this.fitCache.get(k);
+    if (v == null) { v = raceFit(this.riders.get(riderId)!, spec) as number; this.fitCache.set(k, v); }
+    return v;
+  }
+  form(riderId: number, date: string) {
+    const s = this.state.get(riderId)!;
+    let f = s.form_base;
+    for (const p of s.peaks) { const d = daysBetween(date, p.date); f += 0.05 * Math.exp(-((d / 14) ** 2)); }
+    return f;
+  }
+  available(riderId: number, date: string) {
+    const s = this.state.get(riderId)!;
+    return !(s.injury_until && s.injury_until > date) && !(s.busy_until && s.busy_until >= date) && s.fatigue < 0.85;
+  }
+  /** Ploegranking: UCI-punten (seizoen) van de beste 10 + basis uit sterkte */
+  teamScore(teamId: string) {
+    const pts = (this.db.prepare(`SELECT points FROM (SELECT rider_id, sum(points) points FROM uci_points WHERE team_id = ? GROUP BY rider_id) ORDER BY points DESC LIMIT 10`).all(teamId) as any[])
+      .reduce((a, r) => a + r.points, 0);
+    return pts + this.teams.get(teamId)!.strength * 20;
+  }
+  message(kind: string, title: string, body = '', ref = '') {
+    this.db.prepare('INSERT INTO messages (date, kind, title, body, ref) VALUES (?, ?, ?, ?, ?)').run(this.date, kind, title, body, ref);
+  }
+
+  // --------------------------------------------------------------- deelname
+  decideEntries(spec: RaceSpec) {
+    const race = spec.race; const cls: string = race.class;
+    if (this.entries.has(race.id) || cls === 'NC') return;
+    const { teams: field } = fieldSize(cls, race.id, !!race.is_stage_race);
+    const chosen = new Map<string, string>();
+    const all = [...this.teams.values()].filter(t => t.riders.length >= 6 && !(this.manual && t.id === this.focus));
+    const raceCont = continentOf(race.country);
+    const interest = (t: Team) => {
+      const base = t.class === 'WT' ? (/Pro/.test(cls) ? 0.65 : 0.25) : t.class === 'PRT' ? (/Pro/.test(cls) ? 0.9 : 0.6) : (/\.1$/.test(cls) ? 0.55 : 0.85);
+      const geo = t.country === race.country ? 2.5 : continentOf(t.country) === raceCont ? (t.class === 'CT' ? 0.3 : 1) : t.class === 'CT' ? 0.05 : 0.4;
+      const fitT = 1 + (t.strength - 55) / 100;
+      const wanted = t.riders.some(id => this.state.get(id)!.program.includes(race.id)) ? 4 : 1;
+      return base * geo * fitT * wanted * this.R.range(0.6, 1.4);
+    };
+    const eligible = (t: Team) => {
+      if (/UWT/.test(cls)) return t.class !== 'CT';
+      if (/Pro/.test(cls)) return t.class !== 'CT' || t.country === race.country;
+      if (/\.1$/.test(cls)) return true;
+      return t.class === 'CT';  // .2
+    };
+    const add = (t: Team, how: string) => { if (chosen.size < field || how === 'verplicht') chosen.set(t.id, how); };
+    const wantedBy = (t: Team) => t.riders.some(id => this.state.get(id)!.program.includes(race.id));
+    const cands = all.filter(t => eligible(t) && this.capacityOk(t.id, spec, wantedBy(t)));
+    if (/UWT/.test(cls)) {
+      for (const t of all.filter(t => t.class === 'WT')) add(t, 'verplicht');
+      const prt = cands.filter(t => t.class === 'PRT').sort((a, b) => this.teamScore(b.id) - this.teamScore(a.id));
+      prt.slice(0, 2).forEach(t => add(t, 'automatisch'));
+      const rest = prt.slice(2).map(t => ({ t, s: (t.country === race.country ? 3 : 1) * (this.teamScore(t.id) / 1000 + 1) * this.R.range(0.7, 1.3) })).sort((a, b) => b.s - a.s);
+      for (const { t } of rest) add(t, 'wildcard');
+    } else {
+      const scored = cands.map(t => ({ t, s: interest(t) })).filter(x => x.s > 0.12).sort((a, b) => b.s - a.s);
+      let wt = 0;
+      for (const { t } of scored) {
+        if (chosen.size >= field) break;
+        if (t.class === 'WT' && /\.1$/.test(cls) && wt >= Math.floor(field / 2)) continue;
+        if (t.class === 'WT') wt++;
+        add(t, /Pro|\.1/.test(cls) && t.class === 'CT' ? 'wildcard' : 'open');
+      }
+      // te klein veld (bv. buiten Europa): vul aan zonder geografische voorkeur
+      if (chosen.size < 14) {
+        const extra = all.filter(t => !chosen.has(t.id) && eligible(t) && this.capacityOk(t.id, spec, true) && (t.class !== 'CT' || continentOf(t.country) === raceCont))
+          .sort((a, b) => (b.country === race.country ? 1 : 0) - (a.country === race.country ? 1 : 0) || this.R.next() - 0.5);
+        for (const t of extra) { if (chosen.size >= 16) break; add(t, 'open'); }
+      }
+    }
+    if (this.manual) this.handlePlayerRequest(spec, chosen, field);
+    this.entries.set(race.id, chosen);
+    const ins = this.db.prepare('INSERT OR REPLACE INTO entries (race_id, team_id, how) VALUES (?, ?, ?)');
+    for (const [tid, how] of chosen) { ins.run(race.id, tid, how); this.commit(tid, spec); }
+    this.db.prepare("UPDATE race_state SET status = 'ingeschreven' WHERE race_id = ?").run(race.id); this.status.set(race.id, 'ingeschreven');
+    if (this.focus && !this.manual) {
+      const how = chosen.get(this.focus);
+      const ft = this.teams.get(this.focus)!;
+      const when = race.start_date === race.end_date ? race.start_date : `${race.start_date} t/m ${race.end_date}`;
+      if (how) this.message('uitnodiging', how === 'wildcard' ? `Wildcard voor ${race.name}` : how === 'automatisch' ? `Automatische uitnodiging: ${race.name}` : `Ingeschreven: ${race.name}`,
+        `${race.name} (${cls}), ${when}. ${how === 'wildcard' ? 'De organisatie heeft jullie een wildcard gegeven.' : ''}`, race.id);
+      else if (eligible(ft) && (/UWT|Pro/.test(cls) || /\.1$/.test(cls) && ft.class === 'CT') && (ft.country === race.country))
+        this.message('uitnodiging', `Geen uitnodiging voor ${race.name}`, `De organisatie van ${race.name} (${when}) koos voor andere ploegen.`, race.id);
+    }
+  }
+
+  /** Verzoek van de speler (uitnodiging geaccepteerd / aangemeld) verwerken bij het vastleggen van de deelnemers */
+  private handlePlayerRequest(spec: RaceSpec, chosen: Map<string, string>, field: number) {
+    const race = spec.race, me = this.focus!;
+    const req = this.db.prepare('SELECT * FROM player_requests WHERE race_id = ?').get(race.id) as any;
+    if (!req) return;
+    const makeRoom = () => {
+      if (chosen.size < field) return true;
+      const victim = [...chosen.entries()].reverse().find(([, how]) => how === 'open' || how === 'wildcard');
+      if (!victim) return false;
+      chosen.delete(victim[0]); return true;
+    };
+    const setStatus = (st: string) => this.db.prepare('UPDATE player_requests SET status = ? WHERE race_id = ?').run(st, race.id);
+    if (req.status === 'uitgenodigd') { setStatus('verlopen'); this.message('uitnodiging', `Uitnodiging verlopen: ${race.name}`, 'Je hebt niet op tijd gereageerd.', race.id); return; }
+    if (req.status === 'geaccepteerd') { if (makeRoom()) { chosen.set(me, 'wildcard'); setStatus('ingeschreven'); } return; }
+    if (req.status === 'aangemeld') {
+      const t = this.teams.get(me)!;
+      let p = /\.2$/.test(race.class) ? 0.95 : /\.1$/.test(race.class) ? (race.country === t.country ? 0.8 : 0.55) : 0.25;
+      if (!eligibleFor(this, spec)) p = 0;
+      if (this.R.next() < p && makeRoom()) {
+        chosen.set(me, needsInvite(spec) ? 'wildcard' : 'open'); setStatus('ingeschreven');
+        this.message('uitnodiging', `Ingeschreven: ${race.name}`, `Jullie staan aan de start van ${race.name} (${race.class}, ${race.start_date}). Kies op tijd je selectie.`, race.id);
+      } else {
+        setStatus('afgewezen');
+        this.message('uitnodiging', `Niet geselecteerd: ${race.name}`, `De organisatie van ${race.name} koos voor andere ploegen.`, race.id);
+      }
+    }
+  }
+
+  // --------------------------------------------------------------- selectie
+  selectRiders(spec: RaceSpec, teamId: string, n: number) {
+    const race = spec.race; const imp = importance(race.class, race.id);
+    const t = this.teams.get(teamId)!;
+    const progress = Math.max(0.1, daysBetween(SEASON_START, race.start_date) / 300);
+    const pool = t.riders.filter(id => this.available(id, race.start_date));
+    if (pool.length < 4) return [];
+    const fits = pool.map(id => this.fit(id, spec));
+    const meanFit = fits.reduce((a, b) => a + b, 0) / fits.length;
+    const scored = pool.map((id, i) => {
+      const s = this.state.get(id)!;
+      let sc = (fits[i] - meanFit) / 6;
+      const peak = s.peaks.find(p => p.race === race.id);
+      if (peak) sc += 6;
+      else if (s.peaks.some(p => { const d = daysBetween(race.start_date, p.date); return d > 7 && d < 35; })) sc += imp >= 5 ? 1.5 : 0.5;
+      const hasProgram = s.program.length > 0;
+      if (hasProgram) { if (!s.program.includes(race.id)) return { id, sc: -500 }; sc += 8; }   // kopmannen volgen hun programma
+      else if (s.leader && imp <= 3 && !peak) sc -= 3;
+      const ratio = s.race_days / (s.target_days * progress);
+      const strict = !peak && !(hasProgram && s.program.includes(race.id));
+      if (ratio > 1.25 && strict) return { id, sc: -60 + sc };   // alleen als reserve
+      if (ratio > 1.0 && strict) sc -= 6 * (ratio - 1); else if (ratio < 0.7) sc += 1;
+      sc -= 5 * s.fatigue;
+      if (race.country && this.riders.get(id)!.nation === race.country) sc += 0.6;
+      return { id, sc: sc + this.R.normal(0, 0.7) };
+    }).sort((a, b) => b.sc - a.sc);
+    // eerst frisse renners; reserves alleen om tot 4 te komen; kopmannen buiten programma nooit
+    let picked = scored.filter(x => x.sc > -50).slice(0, n).map(x => x.id);
+    if (picked.length < 4) picked = scored.filter(x => x.sc > -200).slice(0, 4).map(x => x.id);
+    if (picked.length < 4) return [];
+    // sprinter mee bij vlakke ritten
+    if (spec.flatStages >= Math.max(1, spec.stages.length * 0.3)) {
+      const best = pool.slice().sort((a, b) => sprintFit(this.riders.get(b)!) - sprintFit(this.riders.get(a)!))[0];
+      const bs = best && this.state.get(best)!;
+      if (best && bs && !picked.includes(best) && sprintFit(this.riders.get(best)!) > 60 && !(bs.program.length && !bs.program.includes(race.id))
+        && bs.race_days < bs.target_days * progress * 1.25) picked[picked.length - 1] = best;
+    }
+    return picked;
+  }
+
+  /** Selectie van de speler; ontbreekt die (of zijn renners uitgevallen), dan kiest de ploegleider */
+  private playerSelection(spec: RaceSpec, n: number) {
+    const race = spec.race;
+    const plan = getPlan(this, race.id);
+    if (plan && plan.by === 'speler') {
+      const ok = plan.riders.filter((id: number) => this.available(id, race.start_date));
+      const out = plan.riders.filter((id: number) => !ok.includes(id));
+      if (out.length) {
+        const fill = this.selectRiders(spec, this.focus!, n).filter(id => !ok.includes(id)).slice(0, Math.max(0, Math.min(n, 4) - ok.length));
+        this.message('selectie', `${race.name}: wijziging in de selectie`, `${out.map((id: number) => this.riders.get(id)!.name).join(', ')} ${out.length > 1 ? 'kunnen' : 'kan'} niet starten (geblesseerd, ziek of uitgeput).${fill.length ? ' De ploegleider vulde aan met ' + fill.map(id => this.riders.get(id)!.name).join(', ') + '.' : ''}`, race.id);
+        return [...ok, ...fill];
+      }
+      return ok;
+    }
+    const ids = this.selectRiders(spec, this.focus!, n);
+    if (ids.length) {
+      this.db.prepare("INSERT OR REPLACE INTO race_plan (race_id, tactic, kopman_id, sprinter_id, by) VALUES (?, 'auto', NULL, NULL, 'ploegleider')").run(race.id);
+      this.message('selectie', `${race.name}: de ploegleider koos de selectie`, `Je had geen selectie doorgegeven. Aan de start: ${ids.map(id => this.riders.get(id)!.name).join(', ')}.`, race.id);
+    }
+    return ids;
+  }
+
+  // --------------------------------------------------------------- koers
+  runRace(spec: RaceSpec) {
+    const race = spec.race;
+    let startlist: { id: number; team: string }[] = [];
+    if (race.class === 'NC') {
+      const cands = [...this.riders.values()].filter(r => r.nation === race.country && r.teamClass !== 'FA' && this.available(r.id, race.start_date));
+      cands.sort((a, b) => b.avg - a.avg);
+      startlist = cands.slice(0, 150).map(r => ({ id: r.id, team: r.teamId }));
+    } else {
+      const ent = this.entries.get(race.id) ?? new Map();
+      const per = fieldSize(race.class, race.id, !!race.is_stage_race).perTeam;
+      for (const tid of ent.keys()) {
+        let ids: number[] = [];
+        if (this.manual && tid === this.focus) ids = this.playerSelection(spec, per);
+        else ids = this.selectRiders(spec, tid, per);
+        if (!ids.length) { this.log.push(`${race.name}: ${tid} trok zich terug`); continue; }
+        startlist.push(...ids.map(id => ({ id, team: tid })));
+      }
+    }
+    if (startlist.length < 20) { this.setStatus(race.id, 'geannuleerd'); return; }
+    const sl: SimRider[] = startlist.map(({ id }) => {
+      const r = this.riders.get(id)!; const s = this.state.get(id)!;
+      return { ...r, form: this.form(id, race.start_date), fatigue: s.fatigue };
+    });
+    // rollen
+    const byTeam = new Map<string, SimRider[]>();
+    for (const r of sl) (byTeam.get(r.teamId) ?? byTeam.set(r.teamId, []).get(r.teamId)!).push(r);
+    const roles = new Map<number, string>();
+    for (const [, rs] of byTeam) {
+      const k = rs.slice().sort((a, b) => this.fit(b.id, spec) - this.fit(a.id, spec))[0]!; roles.set(k.id, 'kopman');
+      if (spec.flatStages) { const sp = rs.filter(r => r !== k).sort((a, b) => sprintFit(b) - sprintFit(a))[0]; if (sp && sprintFit(sp) > 65) roles.set(sp.id, 'sprinter'); }
+    }
+    const tactics: Record<string, Tactic> = {};
+    const plan = this.manual ? getPlan(this, race.id) : null;
+    if (plan && this.focus) {
+      tactics[this.focus] = plan.tactic;
+      const mine = sl.filter(r => r.teamId === this.focus);
+      if (plan.kopman_id && mine.some(r => r.id === plan.kopman_id)) { for (const r of mine) if (roles.get(r.id) === 'kopman') roles.delete(r.id); roles.set(plan.kopman_id, 'kopman'); }
+      if (plan.sprinter_id && mine.some(r => r.id === plan.sprinter_id)) roles.set(plan.sprinter_id, 'sprinter');
+    }
+    const leaders = new Set([...roles.entries()].filter(([, v]) => v === 'kopman').map(([k]) => k));
+    const rr = simulateRace({ id: race.id, name: race.name, class: race.class, stages: spec.stages, startlist: sl, tactics, leaders }, rng(hashSeed(`${this.seed}-${race.id}`)));
+    this.store(spec, rr, sl, roles);
+  }
+
+  private setStatus(raceId: string, st: string, winner?: number, starters?: number) {
+    this.status.set(raceId, st);
+    this.db.prepare('UPDATE race_state SET status = ?, winner_id = ?, starters = ? WHERE race_id = ?').run(st, winner ?? null, starters ?? null, raceId);
+  }
+
+  private store(spec: RaceSpec, rr: RaceResult, sl: SimRider[], roles: Map<number, string>) {
+    const race = spec.race;
+    const riders = new Map(sl.map(r => [r.id, r]));
+    const insSL = this.db.prepare('INSERT OR REPLACE INTO startlist (race_id, rider_id, team_id, role) VALUES (?, ?, ?, ?)');
+    for (const r of sl) insSL.run(race.id, r.id, r.teamId, roles.get(r.id) ?? 'knecht');
+    const insRes = this.db.prepare('INSERT INTO results (race_id, stage_no, rider_id, rank, time, gap, status, in_break) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    const insRep = this.db.prepare('INSERT OR REPLACE INTO reports (race_id, stage_no, label, date, finish, text) VALUES (?, ?, ?, ?, ?, ?)');
+    const daysRidden = new Map<number, number>(), load = new Map<number, number>();
+    rr.stages.forEach((st, i) => {
+      for (const row of st.rows) {
+        insRes.run(race.id, i, row.riderId, row.rank, row.time, row.gap, row.status, row.inBreak ? 1 : 0);
+        daysRidden.set(row.riderId, (daysRidden.get(row.riderId) ?? 0) + 1);
+        load.set(row.riderId, (load.get(row.riderId) ?? 0) + STAGE_LOAD(st.spec.kind, st.spec.profile) + (row.inBreak ? 0.025 : 0));
+      }
+      const focusIn = this.focus && sl.some(r => r.teamId === this.focus) ? this.focus : undefined;
+      insRep.run(race.id, i, st.spec.label, st.spec.date, st.finishKind, JSON.stringify(stageReport(st, { raceName: race.name, riders, focusTeamId: focusIn, seed: String(this.seed) })));
+      // blessures uit valpartijen
+      for (const ev of st.events) if (ev.t === 'crash') for (const id of ev.riders) {
+        const dnf = ev.dnf.includes(id);
+        if (dnf ? this.R.next() < 0.6 : this.R.next() < 0.12) this.injure(id, dnf ? this.R.int(7, 42) : this.R.int(3, 12), dnf ? 'valpartij (blessure)' : 'valpartij (kneuzingen)', st.spec.date ?? race.start_date);
+      }
+    });
+    if (!rr.oneDay) {
+      const insC = this.db.prepare('INSERT INTO classifications (race_id, kind, rank, rider_id, value) VALUES (?, ?, ?, ?, ?)');
+      for (const [kind, rows] of [['gc', rr.gc], ['points', rr.points], ['kom', rr.kom], ['youth', rr.youth]] as const)
+        rows.slice(0, 50).forEach((r, k) => insC.run(race.id, kind, k + 1, r.riderId, r.value));
+    }
+    const insU = this.db.prepare('INSERT INTO uci_points (rider_id, team_id, race_id, date, points) VALUES (?, ?, ?, ?, ?)');
+    for (const [id, pts] of rr.uci) insU.run(id, riders.get(id)!.teamId, race.id, race.end_date, pts);
+    // toestand
+    for (const r of sl) {
+      const s = this.state.get(r.id)!;
+      s.race_days += daysRidden.get(r.id) ?? 0;
+      s.fatigue = Math.min(1, s.fatigue + (load.get(r.id) ?? 0) * (1.15 - r.h.recovery / 100));
+      const nDays = daysBetween(race.start_date, race.end_date) + 1;
+      s.busy_until = addDays(race.end_date, nDays >= 3 ? Math.ceil(nDays * 0.4) : 1);
+    }
+    const winner = rr.oneDay ? rr.stages[0].rows[0].riderId : rr.gc[0]?.riderId;
+    this.setStatus(race.id, 'verreden', winner, sl.length);
+    if (this.focus && sl.some(r => r.teamId === this.focus)) {
+      const order = rr.oneDay ? rr.stages[0].rows.filter(r => r.status === 'ok').map(r => r.riderId) : rr.gc.map(r => r.riderId);
+      const mine = order.map((id, k) => ({ id, k })).filter(x => riders.get(x.id)!.teamId === this.focus);
+      const best = mine[0];
+      this.message('uitslag', `${race.name}: ${riders.get(winner)!.name} wint`,
+        best ? `Beste renner van jouw ploeg: ${riders.get(best.id)!.name}, ${best.k + 1}e.` : 'Geen renner van jouw ploeg in de uitslag.', race.id);
+    }
+  }
+
+  private injure(id: number, days: number, what: string, from: string) {
+    const s = this.state.get(id); if (!s) return;
+    const until = addDays(from, days);
+    if (!s.injury_until || s.injury_until < until) { s.injury_until = until; s.injury = what; }
+    const r = this.riders.get(id)!;
+    if (this.focus && r.teamId === this.focus) this.message('blessure', `${r.name}: ${what}`, `Naar verwachting ${days} dagen buiten strijd (tot ${until}).`, String(id));
+  }
+
+  // --------------------------------------------------------------- dag
+  private daily(date: string) {
+    const monday = new Date(date + 'T00:00:00Z').getUTCDay() === 1;
+    const logF = this.db.prepare('INSERT OR REPLACE INTO form_log (rider_id, date, form, fatigue) VALUES (?, ?, ?, ?)');
+    for (const [id, s] of this.state) {
+      s.fatigue = Math.max(0, s.fatigue * 0.955 - 0.004);
+      if (this.R.next() < 0.0004) this.injure(id, this.R.int(3, 10), 'ziek', date);
+      if (monday) {
+        s.form_base = Math.max(0.95, Math.min(1.04, s.form_base + this.R.normal(0, 0.006) - (s.form_base - 1) * 0.15));
+        logF.run(id, date, +this.form(id, date).toFixed(3), +s.fatigue.toFixed(3));
+      }
+    }
+  }
+
+  /** Reden om te stoppen vóór dag d (speler moet beslissen), of null */
+  private decisionBefore(d: string): string | null {
+    if (!this.manual) return null;
+    const inv = this.db.prepare("SELECT race_id FROM player_requests WHERE status = 'uitgenodigd' AND deadline = ?").get(d) as any;
+    if (inv) return `uitnodiging:${inv.race_id}`;
+    const target = addDays(d, SELECT_LEAD);
+    for (const sp of this.specs) {
+      if (sp.race.start_date !== target || !this.entries.get(sp.race.id)?.has(this.focus!)) continue;
+      const plan = getPlan(this, sp.race.id);
+      if (!plan || plan.by !== 'speler') return `selectie:${sp.race.id}`;
+    }
+    return null;
+  }
+
+  /** Speel door t/m `until` (datum, inclusief). Met stopAtDecision stopt de klok bij beslissingen en na eigen koersen. */
+  advance(until: string, stopAtDecision = false) {
+    const t0 = Date.now(); let races = 0; let reason: string | null = null;
+    const startDate = this.date;
+    this.db.exec('BEGIN');
+    for (const s of this.specs) if (s.race.start_date <= addDays(this.date, ENTRY_LEAD) && this.status.get(s.race.id) === 'gepland') this.decideEntries(s);
+    while (this.date <= until) {
+      const d = this.date;
+      if (stopAtDecision && d !== startDate) { const why = this.decisionBefore(d); if (why) { reason = why; break; } }
+      offerInvitations(this, d);
+      const lead = addDays(d, ENTRY_LEAD);
+      for (const s of this.specs) if (s.race.start_date === lead && this.status.get(s.race.id) === 'gepland') this.decideEntries(s);
+      let ownRaceEnded = false;
+      for (const s of this.specs) if (s.race.start_date === d && this.status.get(s.race.id) !== 'verreden' && this.status.get(s.race.id) !== 'geannuleerd') {
+        this.runRace(s); races++;
+        if (this.focus && this.entries.get(s.race.id)?.has(this.focus)) ownRaceEnded = true;
+      }
+      this.daily(d);
+      this.date = addDays(d, 1);
+      if (stopAtDecision && ownRaceEnded) { reason = 'uitslag'; break; }
+    }
+    this.save();
+    this.db.exec('COMMIT');
+    return { races, ms: Date.now() - t0, date: this.date, reason };
+  }
+
+  save() {
+    const up = this.db.prepare('UPDATE rider_state SET form_base=?, fatigue=?, injury_until=?, injury=?, race_days=?, busy_until=? WHERE rider_id=?');
+    for (const [id, s] of this.state) up.run(s.form_base, s.fatigue, s.injury_until, s.injury, s.race_days, s.busy_until, id);
+    this.db.prepare("UPDATE game SET value = ? WHERE key = 'date'").run(this.date);
+  }
+
+  close() { this.db.close(); }
+
+  /** Volgend moment waarop de speler iets moet beslissen (voor fase 4); nu: volgende koers met jouw ploeg */
+  nextFocusRace() {
+    if (!this.focus) return null;
+    return this.specs.find(s => s.race.start_date >= this.date && this.entries.get(s.race.id)?.has(this.focus!))?.race ?? null;
+  }
+}
+
+export { countryName };

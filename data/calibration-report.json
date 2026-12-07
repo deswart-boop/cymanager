@@ -1,0 +1,830 @@
+{
+ "at": "2026-12-07T09:33:23.495Z",
+ "N": 200,
+ "params": {
+  "sigmaDay": 8,
+  "sigmaFinish": 5,
+  "smallRaceNoise": 2,
+  "sigmaTT": 0.009,
+  "survive": [
+   0,
+   0.62,
+   0.32,
+   0.22,
+   0.13,
+   0.08
+  ],
+  "cobbleSelect": 0.03571428571428571,
+  "gravelSelect": 0.022222222222222223,
+  "breakSurvive": [
+   0,
+   0.06,
+   0.18,
+   0.14,
+   0.3,
+   0.24
+  ],
+  "breakSmallRaceBonus": 0.06,
+  "onedayWeight": 0.3,
+  "secPerPoint": [
+   0,
+   2,
+   5,
+   7,
+   18,
+   24
+  ],
+  "ttPerPoint": 0.0017,
+  "crashBase": 0.006,
+  "mechBase": 0.012,
+  "leadoutBonus": 0.08,
+  "soloPerPoint": 0.055
+ },
+ "summary": {
+  "cases": 85,
+  "logLik": -2.686,
+  "avgPWinReal": 0.147,
+  "expectedPWin": 0.18,
+  "avgPWinFavourite": 0.318,
+  "top10Overlap": 0.37
+ },
+ "big": {
+  "cases": 61,
+  "logLik": -2.558,
+  "avgPWinReal": 0.157,
+  "expectedPWin": 0.156,
+  "avgPWinFavourite": 0.288,
+  "top10Overlap": 0.384
+ },
+ "small": {
+  "cases": 24,
+  "logLik": -3.051,
+  "avgPWinReal": 0.12,
+  "expectedPWin": 0.249,
+  "avgPWinFavourite": 0.394,
+  "top10Overlap": 0.333
+ },
+ "per": [
+  {
+   "key": "great-ocean-road-race",
+   "kind": "p2",
+   "pWin": 0.275,
+   "medRank": 3,
+   "top10": 0.49,
+   "fav": "Lund Andresen 28%, Pithie 24%, Brennan 15%",
+   "real": "Lund Andresen"
+  },
+  {
+   "key": "omloop-het-nieuwsblad",
+   "kind": "p2",
+   "pWin": 0.215,
+   "medRank": 4,
+   "top10": 0.37,
+   "fav": "van der Poel 22%, Philipsen 17%, Pithie 6%",
+   "real": "van der Poel"
+  },
+  {
+   "key": "strade-bianche",
+   "kind": "p3",
+   "pWin": 0.43,
+   "medRank": 2,
+   "top10": 0.47,
+   "fav": "Pogačar 43%, del Toro 11%, Pidcock 11%",
+   "real": "Pogačar"
+  },
+  {
+   "key": "milano-sanremo",
+   "kind": "p2",
+   "pWin": 0.095,
+   "medRank": 8,
+   "top10": 0.41,
+   "fav": "Pedersen 11%, Magnier 10%, van Aert 10%",
+   "real": "Pogačar"
+  },
+  {
+   "key": "classic-brugge-de-panne",
+   "kind": "p1",
+   "pWin": 0.12,
+   "medRank": 5,
+   "top10": 0.52,
+   "fav": "Philipsen 30%, Kanter 17%, Bittner 16%",
+   "real": "Groenewegen"
+  },
+  {
+   "key": "e3-harelbeke",
+   "kind": "p2",
+   "pWin": 0.24,
+   "medRank": 3,
+   "top10": 0.44,
+   "fav": "van der Poel 24%, Pedersen 16%, Stuyven 11%",
+   "real": "van der Poel"
+  },
+  {
+   "key": "gent-wevelgem",
+   "kind": "p2",
+   "pWin": 0.24,
+   "medRank": 3,
+   "top10": 0.26,
+   "fav": "Philipsen 24%, Magnier 14%, Girmay 9%",
+   "real": "Philipsen"
+  },
+  {
+   "key": "dwars-door-vlaanderen",
+   "kind": "p2",
+   "pWin": 0,
+   "medRank": 23,
+   "top10": 0.43,
+   "fav": "van Aert 16%, Pedersen 15%, Philipsen 15%",
+   "real": "Ganna"
+  },
+  {
+   "key": "ronde-van-vlaanderen",
+   "kind": "p2",
+   "pWin": 0.24,
+   "medRank": 4,
+   "top10": 0.52,
+   "fav": "Pogačar 24%, van der Poel 18%, van Aert 9%",
+   "real": "Pogačar"
+  },
+  {
+   "key": "paris-roubaix",
+   "kind": "p1",
+   "pWin": 0.1,
+   "medRank": 6,
+   "top10": 0.41,
+   "fav": "Pogačar 20%, van der Poel 14%, van Aert 10%",
+   "real": "van Aert"
+  },
+  {
+   "key": "amstel-gold-race",
+   "kind": "p2",
+   "pWin": 0.395,
+   "medRank": 2,
+   "top10": 0.28,
+   "fav": "Evenepoel 40%, Jorgenson 13%, Schmid 7%",
+   "real": "Evenepoel"
+  },
+  {
+   "key": "la-fleche-wallonne",
+   "kind": "p3",
+   "pWin": 0.215,
+   "medRank": 4,
+   "top10": 0.46,
+   "fav": "Seixas 22%, Scaroni 11%, Schmid 7%",
+   "real": "Seixas"
+  },
+  {
+   "key": "liege-bastogne-liege",
+   "kind": "p2",
+   "pWin": 0.42,
+   "medRank": 2,
+   "top10": 0.46,
+   "fav": "Pogačar 42%, Evenepoel 15%, Pidcock 14%",
+   "real": "Pogačar"
+  },
+  {
+   "key": "eschborn-frankfurt",
+   "kind": "p2",
+   "pWin": 0.005,
+   "medRank": 27,
+   "top10": 0.31,
+   "fav": "Pidcock 56%, Pithie 7%, Laurance 4%",
+   "real": "Zimmermann"
+  },
+  {
+   "key": "copenhagen-sprint",
+   "kind": "p1",
+   "pWin": 0.195,
+   "medRank": 3,
+   "top10": 0.24,
+   "fav": "Merlier 27%, Philipsen 20%, Groenewegen 12%",
+   "real": "Philipsen"
+  },
+  {
+   "key": "san-sebastian",
+   "kind": "p2",
+   "pWin": 0.335,
+   "medRank": 2,
+   "top10": 0.36,
+   "fav": "Evenepoel 34%, Jorgenson 15%, Carapaz 7%",
+   "real": "Evenepoel"
+  },
+  {
+   "key": "cyclassics-hamburg",
+   "kind": "p2",
+   "pWin": 0.165,
+   "medRank": 4,
+   "top10": 0.37,
+   "fav": "Magnier 17%, De Lie 13%, Pithie 9%",
+   "real": "Magnier"
+  },
+  {
+   "key": "bretagne-classic",
+   "kind": "p2",
+   "pWin": 0.075,
+   "medRank": 9,
+   "top10": 0.24,
+   "fav": "Philipsen 11%, Magnier 10%, Aranburu 8%",
+   "real": "Aranburu"
+  },
+  {
+   "key": "gp-quebec",
+   "kind": "p3",
+   "pWin": 0.24,
+   "medRank": 4,
+   "top10": 0.41,
+   "fav": "Evenepoel 24%, Pidcock 21%, del Toro 15%",
+   "real": "Evenepoel"
+  },
+  {
+   "key": "gp-montreal",
+   "kind": "p2",
+   "pWin": 0.185,
+   "medRank": 4,
+   "top10": 0.51,
+   "fav": "Pidcock 20%, del Toro 19%, Evenepoel 18%",
+   "real": "del Toro"
+  },
+  {
+   "key": "il-lombardia",
+   "kind": "p2",
+   "pWin": 0.08,
+   "medRank": 7,
+   "top10": 0.38,
+   "fav": "Evenepoel 21%, del Toro 19%, Pidcock 13%",
+   "real": "Seixas"
+  },
+  {
+   "key": "veneto-classic",
+   "kind": "p2",
+   "pWin": 0.12,
+   "medRank": 5,
+   "top10": 0.36,
+   "fav": "Strong 27%, McNulty 12%, Abrahamsen 12%",
+   "real": "McNulty"
+  },
+  {
+   "key": "gp-de-wallonie",
+   "kind": "p3",
+   "pWin": null,
+   "top10": 0.27,
+   "fav": "Berckmoes 15%, Pithie 14%, De Lie 13%",
+   "real": "?"
+  },
+  {
+   "key": "la-drome-classic",
+   "kind": "p3",
+   "pWin": 0.045,
+   "medRank": 8,
+   "top10": 0.41,
+   "fav": "Jorgenson 14%, Scaroni 12%, Skjelmose 12%",
+   "real": "Grégoire"
+  },
+  {
+   "key": "coppa-bernocchi",
+   "kind": "p2",
+   "pWin": 0,
+   "medRank": 34,
+   "top10": 0.13,
+   "fav": "Pedersen 34%, Pithie 15%, Godon 12%",
+   "real": "Isidore"
+  },
+  {
+   "key": "faun-ardeche-classic",
+   "kind": "p2",
+   "pWin": 0.18,
+   "medRank": 4,
+   "top10": 0.39,
+   "fav": "Seixas 18%, Jorgenson 15%, Skjelmose 12%",
+   "real": "Seixas"
+  },
+  {
+   "key": "circuit-franco-belge",
+   "kind": "p3",
+   "pWin": 0.09,
+   "medRank": 5,
+   "top10": 0.55,
+   "fav": "Aranburu 19%, Berckmoes 16%, Magnier 14%",
+   "real": "Strong"
+  },
+  {
+   "key": "japan-cup",
+   "kind": "p2",
+   "pWin": 0.05,
+   "medRank": 6,
+   "top10": 0.4,
+   "fav": "Berckmoes 41%, Matthews 14%, Schmid 11%",
+   "real": "Simmons"
+  },
+  {
+   "key": "gp-citta-di-peccioli",
+   "kind": "p3",
+   "pWin": 0.06,
+   "medRank": 11,
+   "top10": 0.35,
+   "fav": "Scaroni 16%, Aranburu 12%, Grégoire 11%",
+   "real": "Cosnefroy"
+  },
+  {
+   "key": "gp-de-fourmies",
+   "kind": "p2",
+   "pWin": 0.005,
+   "medRank": 20,
+   "top10": 0.23,
+   "fav": "Magnier 49%, Kooij 10%, Fretin 9%",
+   "real": "de Kleijn"
+  },
+  {
+   "key": "trofeo-laigueglia",
+   "kind": "p2",
+   "pWin": 0.05,
+   "medRank": 10,
+   "top10": 0.43,
+   "fav": "Strong 16%, Scaroni 15%, Aranburu 11%",
+   "real": "Buitrago"
+  },
+  {
+   "key": "giro-dell-emilia",
+   "kind": "p3",
+   "pWin": 0.03,
+   "medRank": 10,
+   "top10": 0.56,
+   "fav": "Pidcock 29%, McNulty 18%, Jorgenson 16%",
+   "real": "Piganzoli"
+  },
+  {
+   "key": "tro-bro-leon",
+   "kind": "p2",
+   "pWin": 0.01,
+   "medRank": 21,
+   "top10": 0.45,
+   "fav": "Wright 16%, Jeannière 15%, Renard 10%",
+   "real": "Fiorelli"
+  },
+  {
+   "key": "milano-torino",
+   "kind": "p3",
+   "pWin": 0.53,
+   "medRank": 1,
+   "top10": 0.45,
+   "fav": "Pidcock 53%, Johannessen 8%, Christen 8%",
+   "real": "Pidcock"
+  },
+  {
+   "key": "scheldeprijs",
+   "kind": "p1",
+   "pWin": 0.175,
+   "medRank": 3,
+   "top10": 0.42,
+   "fav": "Philipsen 22%, Bittner 18%, Merlier 18%",
+   "real": "Merlier"
+  },
+  {
+   "key": "classique-dunkerque",
+   "kind": "p3",
+   "pWin": 0.005,
+   "medRank": 27,
+   "top10": 0.33,
+   "fav": "Pithie 45%, Tesfazion 18%, Meeus 6%",
+   "real": "Shmidt"
+  },
+  {
+   "key": "giro-del-veneto",
+   "kind": "p3",
+   "pWin": 0,
+   "medRank": 24,
+   "top10": 0.26,
+   "fav": "McNulty 17%, Strong 15%, Pluimers 11%",
+   "real": "Covi"
+  },
+  {
+   "key": "gp-industria-artigianato",
+   "kind": "p2",
+   "pWin": 0.355,
+   "medRank": 2,
+   "top10": 0.33,
+   "fav": "Pidcock 36%, Aranburu 15%, Morgado 8%",
+   "real": "Pidcock"
+  },
+  {
+   "key": "gp-de-plumelec",
+   "kind": "p3",
+   "pWin": 0.24,
+   "medRank": 3,
+   "top10": 0.48,
+   "fav": "Lapeira 35%, Cosnefroy 24%, Venturini 17%",
+   "real": "Cosnefroy"
+  },
+  {
+   "key": "gran-piemonte",
+   "kind": "p3",
+   "pWin": 0.095,
+   "medRank": 8,
+   "top10": 0.24,
+   "fav": "del Toro 14%, Pithie 14%, Godon 10%",
+   "real": "Godon"
+  },
+  {
+   "key": "popolarissima",
+   "kind": "p1",
+   "pWin": 0.215,
+   "medRank": 3,
+   "top10": 0.53,
+   "fav": "Peñalver 56%, Persico 22%, Bessega 3%",
+   "real": "Persico"
+  },
+  {
+   "key": "giro-dell-appennino",
+   "kind": "p2",
+   "pWin": 0.545,
+   "medRank": 1,
+   "top10": 0.35,
+   "fav": "Crescioli 55%, Balmer 6%, Verre 4%",
+   "real": "Crescioli"
+  },
+  {
+   "key": "circuito-del-porto-trofeo-arvedi",
+   "kind": "p1",
+   "pWin": 0.005,
+   "medRank": 24,
+   "top10": 0.25,
+   "fav": "Rajović 70%, Colnaghi 7%, Peterlin 3%",
+   "real": "Delle Vedove"
+  },
+  {
+   "key": "due-giorni-marchigiana-gp-santa-rita",
+   "kind": "p3",
+   "pWin": 0.05,
+   "medRank": 9,
+   "top10": 0.45,
+   "fav": "Wang 20%, Stolić 13%, Garbi 12%",
+   "real": "Zoccarato"
+  },
+  {
+   "key": "trofeo-citta-di-castelfidardo",
+   "kind": "p1",
+   "pWin": 0.015,
+   "medRank": 8,
+   "top10": 0.37,
+   "fav": "Rajović 57%, Persico 19%, Colnaghi 4%",
+   "real": "Manenti"
+  },
+  {
+   "key": "trofeo-alcide-degasperi",
+   "kind": "p2",
+   "pWin": 0.035,
+   "medRank": 13,
+   "top10": 0.31,
+   "fav": "Cobalchini 20%, Umba 9%, Budziński 8%",
+   "real": "D'Aiuto"
+  },
+  {
+   "key": "giro-del-medio-brenta",
+   "kind": "p3",
+   "pWin": 0.005,
+   "medRank": 28,
+   "top10": 0.32,
+   "fav": "Fancellu 44%, Verre 6%, Cobalchini 6%",
+   "real": "De Cassan"
+  },
+  {
+   "key": "trofeo-citta-di-brescia",
+   "kind": "p3",
+   "pWin": 0.05,
+   "medRank": 13,
+   "top10": 0.39,
+   "fav": "Magli 25%, Budziński 11%, Balmer 7%",
+   "real": "Colnaghi"
+  },
+  {
+   "key": "gp-colli-rovescalesi",
+   "kind": "p3",
+   "pWin": null,
+   "top10": 0.32,
+   "fav": "Primožič 16%, Cobalchini 13%, Tsarenko 13%",
+   "real": "?"
+  },
+  {
+   "key": "giro-di-toscana",
+   "kind": "p2",
+   "pWin": 0.02,
+   "medRank": 23,
+   "top10": 0.23,
+   "fav": "Morgado 10%, Vendrame 8%, Scaroni 8%",
+   "real": "Pellizzari"
+  },
+  {
+   "key": "memorial-marco-pantani",
+   "kind": "p2",
+   "pWin": null,
+   "top10": 0.21,
+   "fav": "Godon 16%, Aranburu 8%, Scaroni 8%",
+   "real": "?"
+  },
+  {
+   "key": "trofeo-matteotti",
+   "kind": "p2",
+   "pWin": 0.005,
+   "medRank": 35,
+   "top10": 0.28,
+   "fav": "Martinez 12%, Vendrame 9%, Christen 8%",
+   "real": "Løland"
+  },
+  {
+   "key": "midden-brabant-poort-omloop",
+   "kind": "p1",
+   "pWin": 0.025,
+   "medRank": 11,
+   "top10": 0.33,
+   "fav": "Vittinghus Stokbro 18%, Trouvain 16%, Tol 15%",
+   "real": "Eddy"
+  },
+  {
+   "key": "visit-south-aegean-gp",
+   "kind": "p3",
+   "pWin": 0.12,
+   "medRank": 6,
+   "top10": 0.3,
+   "fav": "Crescioli 30%, Coquard 12%, Fagúndez 10%",
+   "real": "Coquard"
+  },
+  {
+   "key": "grand-prix-de-la-ville-de-perenchies",
+   "kind": "p1",
+   "pWin": 0.56,
+   "medRank": 1,
+   "top10": 0.43,
+   "fav": "Jarnet 56%, Smørås 7%, Ramon 5%",
+   "real": "Jarnet"
+  },
+  {
+   "key": "deia-trophy",
+   "kind": "p2",
+   "pWin": 0.2,
+   "medRank": 4,
+   "top10": 0.3,
+   "fav": "Evenepoel 20%, Teunissen 13%, Turgis 10%",
+   "real": "Evenepoel"
+  },
+  {
+   "key": "tour-de-suisse#4",
+   "kind": "itt",
+   "pWin": 0.45,
+   "medRank": 2,
+   "top10": 0.57,
+   "fav": "Pogačar 45%, McNulty 30%, Van Wilder 10%",
+   "real": "Pogačar"
+  },
+  {
+   "key": "tour-de-pologne#6",
+   "kind": "p3",
+   "pWin": 0.005,
+   "medRank": 19,
+   "top10": 0.36,
+   "fav": "Magnier 29%, Laurance 15%, Scaroni 10%",
+   "real": "Barré"
+  },
+  {
+   "key": "tour-du-limousin#3",
+   "kind": "p2",
+   "pWin": 0,
+   "medRank": 46,
+   "top10": 0.29,
+   "fav": "Aranburu 35%, Gautherat 17%, Delettre 8%",
+   "real": "Depuydt"
+  },
+  {
+   "key": "czech-tour#2",
+   "kind": "p5",
+   "pWin": 0.005,
+   "medRank": 10,
+   "top10": 0.36,
+   "fav": "Landa 32%, Jegat 31%, Svestad-Bårdseng 8%",
+   "real": "August"
+  },
+  {
+   "key": "4-jours-de-dunkerque#3",
+   "kind": "p1",
+   "pWin": 0,
+   "medRank": 25,
+   "top10": 0.09,
+   "fav": "Meeus 28%, van Poppel 24%, Hofstetter 13%",
+   "real": "Tiller"
+  },
+  {
+   "key": "tour-de-suisse#2",
+   "kind": "p2",
+   "pWin": 0,
+   "medRank": 16,
+   "top10": 0.18,
+   "fav": "van der Poel 30%, Pogačar 24%, Brennan 10%",
+   "real": "Grégoire"
+  },
+  {
+   "key": "tour-de-france#5",
+   "kind": "p1",
+   "pWin": 0.035,
+   "medRank": 7,
+   "top10": 0.64,
+   "fav": "Philipsen 26%, Merlier 23%, Bittner 15%",
+   "real": "Kooij"
+  },
+  {
+   "key": "giro-d-italia#18",
+   "kind": "p2",
+   "pWin": 0.39,
+   "medRank": 2,
+   "top10": 0.38,
+   "fav": "Magnier 39%, Stuyven 16%, Lund Andresen 14%",
+   "real": "Magnier"
+  },
+  {
+   "key": "renewi-tour#3",
+   "kind": "p3",
+   "pWin": 0.135,
+   "medRank": 5,
+   "top10": 0.35,
+   "fav": "Berckmoes 14%, Philipsen 12%, Lapeira 11%",
+   "real": "Berckmoes"
+  },
+  {
+   "key": "tour-de-langkawi#6",
+   "kind": "p3",
+   "pWin": 0.005,
+   "medRank": 37,
+   "top10": 0.12,
+   "fav": "Gate 39%, Rikunov 10%, Breuillard 9%",
+   "real": "Pickrell"
+  },
+  {
+   "key": "tour-of-turkey#7",
+   "kind": "p2",
+   "pWin": 0.27,
+   "medRank": 2,
+   "top10": 0.4,
+   "fav": "Ballerini 27%, Aniolkowski 22%, Jegat 13%",
+   "real": "Ballerini"
+  },
+  {
+   "key": "tirreno-adriatico#3",
+   "kind": "p1",
+   "pWin": 0.055,
+   "medRank": 7,
+   "top10": 0.62,
+   "fav": "Philipsen 34%, Milan 20%, Magnier 14%",
+   "real": "Lund Andresen"
+  },
+  {
+   "key": "paris-nice#4",
+   "kind": "p3",
+   "pWin": 0.02,
+   "medRank": 10,
+   "top10": 0.16,
+   "fav": "Stuyven 18%, Godon 15%, Pithie 14%",
+   "real": "Vingegaard"
+  },
+  {
+   "key": "vuelta-a-espana#2",
+   "kind": "p3",
+   "pWin": 0.035,
+   "medRank": 43,
+   "top10": 0.41,
+   "fav": "van Aert 36%, Pogačar 26%, Pedersen 11%",
+   "real": "Brennan"
+  },
+  {
+   "key": "tour-of-hellas#5",
+   "kind": "p1",
+   "pWin": null,
+   "top10": 0.23,
+   "fav": "Rajović 86%, Juaristi 2%, Tol 2%",
+   "real": "?"
+  },
+  {
+   "key": "tour-of-oman#4",
+   "kind": "p1",
+   "pWin": 0.075,
+   "medRank": 6,
+   "top10": 0.56,
+   "fav": "Molano 23%, Aniolkowski 17%, De Schuyteneer 11%",
+   "real": "Blikra"
+  },
+  {
+   "key": "vuelta-a-espana#9",
+   "kind": "p5",
+   "pWin": 0.05,
+   "medRank": 13,
+   "top10": 0.43,
+   "fav": "Gall 16%, Carapaz 10%, Kuss 10%",
+   "real": "Mas"
+  },
+  {
+   "key": "tour-du-poitou-charentes-et-de-la-vienne#1",
+   "kind": "p1",
+   "pWin": 0.4,
+   "medRank": 2,
+   "top10": 0.35,
+   "fav": "Fretin 40%, Turgis 22%, Penhoët 21%",
+   "real": "Fretin"
+  },
+  {
+   "key": "tour-de-romandie#3",
+   "kind": "p4",
+   "pWin": 0.005,
+   "medRank": 39,
+   "top10": 0.21,
+   "fav": "Pogačar 51%, Sivakov 6%, Martinez 6%",
+   "real": "Godon"
+  },
+  {
+   "key": "tour-de-romandie#4",
+   "kind": "p4",
+   "pWin": 0.52,
+   "medRank": 1,
+   "top10": 0.3,
+   "fav": "Pogačar 52%, Berthet 7%, Martinez 6%",
+   "real": "Pogačar"
+  },
+  {
+   "key": "vuelta-a-espana#4",
+   "kind": "p4",
+   "pWin": 0.44,
+   "medRank": 2,
+   "top10": 0.4,
+   "fav": "Pogačar 44%, Carapaz 6%, Buitrago 4%",
+   "real": "Pogačar"
+  },
+  {
+   "key": "tour-of-the-alps#2",
+   "kind": "p5",
+   "pWin": 0.115,
+   "medRank": 7,
+   "top10": 0.46,
+   "fav": "Pidcock 13%, Pellizzari 12%, Arensman 11%",
+   "real": "Pellizzari"
+  },
+  {
+   "key": "volta-a-portugal#7",
+   "kind": "p5",
+   "pWin": 0.015,
+   "medRank": 13,
+   "top10": 0.12,
+   "fav": "Linarez 25%, Wood 16%, Juaristi 12%",
+   "real": "Perìcas"
+  },
+  {
+   "key": "etoile-de-besseges#5",
+   "kind": "itt",
+   "pWin": 0.05,
+   "medRank": 5,
+   "top10": 0.44,
+   "fav": "Haugland 42%, Decomble 42%, Costiou 5%",
+   "real": "Costiou"
+  },
+  {
+   "key": "tour-of-hellas#4",
+   "kind": "p5",
+   "pWin": 0.005,
+   "medRank": 22,
+   "top10": 0.27,
+   "fav": "Diaz 34%, Arvanitou 25%, Aparicio 10%",
+   "real": "Masciarelli"
+  },
+  {
+   "key": "tour-of-turkey#6",
+   "kind": "p5",
+   "pWin": 0.005,
+   "medRank": 23,
+   "top10": 0.48,
+   "fav": "Jegat 55%, Sosa 16%, Berwick 4%",
+   "real": "Bagatin"
+  },
+  {
+   "key": "zlm-tour#1",
+   "kind": "itt",
+   "pWin": 0.205,
+   "medRank": 2,
+   "top10": 0.58,
+   "fav": "Söderqvist 77%, Vacek 21%, Colombo 2%",
+   "real": "Vacek"
+  },
+  {
+   "key": "volta-a-portugal#5",
+   "kind": "itt",
+   "pWin": 0.005,
+   "medRank": 6,
+   "top10": 0.34,
+   "fav": "Giaimi 86%, van der Tuuk 9%, Juaristi 2%",
+   "real": "Johansen"
+  },
+  {
+   "key": "tour-de-france#16",
+   "kind": "itt",
+   "pWin": 0.495,
+   "medRank": 2,
+   "top10": 0.57,
+   "fav": "Evenepoel 50%, Ganna 16%, Seixas 8%",
+   "real": "Evenepoel"
+  }
+ ]
+}
