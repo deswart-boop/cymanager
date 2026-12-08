@@ -18,7 +18,7 @@ export function page(title: string, body: string) {
 :root{--bg:#081114;--card:#0f1d22;--line:#1d3138;--txt:#e7eef0;--mut:#8aa1a8;--gold:#f2c14e;--acc:#4fc3f7}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{display:flex;gap:28px;align-items:center;padding:14px 32px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#081114ee;backdrop-filter:blur(6px)}
-header b{font-size:20px;letter-spacing:.5px}header b span{color:var(--gold)}header a{color:var(--mut);text-decoration:none}header a:hover{color:var(--txt)}
+header .logo{text-decoration:none;color:var(--txt)}header b{font-size:20px;letter-spacing:.5px}header b span{color:var(--gold)}header a{color:var(--mut);text-decoration:none}header a:hover{color:var(--txt)}
 main{max-width:1200px;margin:0 auto;padding:24px 32px}h1{margin:0 0 4px;font-size:26px}h2{font-size:17px;margin:28px 0 10px;color:var(--gold)}
 .sub{color:var(--mut);margin-bottom:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}.big{font-size:34px;font-weight:700;color:var(--gold)}
@@ -34,7 +34,7 @@ button{background:var(--acc);border:0;color:#04202b;font-weight:600;padding:7px 
 tr:hover td{background:#14262c}th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--gold)}th[data-dir=asc]::after{content:' ▲'}th[data-dir=desc]::after{content:' ▼'}#hc{display:none;position:fixed;z-index:50;max-width:340px;background:#0b1a1f;border:1px solid #6b5a2a;border-radius:10px;padding:10px 12px;box-shadow:0 8px 30px #000a;font-size:13px;pointer-events:none}
 #hc b{color:var(--gold)}#hc .m{color:var(--mut);font-size:12px}#hc table{border:0;margin-top:6px;background:transparent}#hc td{padding:2px 6px;border:0}
 .cols{display:grid;grid-template-columns:2fr 1fr;gap:16px}.mine td{background:#1b2a14}.scroll{overflow-x:auto;border-radius:12px}main{max-width:1400px}</style></head><body>
-<header><b>Cy<span>manager</span></b><a href="/">Overzicht</a><a href="/ploegen">Ploegen</a><a href="/renners">Renners</a><a href="/kalender">Kalender</a><a href="/ijking">IJking</a><a href="/spel" style="color:var(--gold)">Seizoen ▸</a></header>
+<header><a href="/spel" class="logo" title="Naar het spel"><b>Cy<span>manager</span></b></a><a href="/beheer" style="margin-left:auto" title="Data, ijking en databrowser">⚙ Beheer</a></header>
 <main>${body}</main><div id="hc"></div><script>
 (()=>{const T={'Gem':'Gemiddelde rating (0–99)','Vorm':'Vorm vandaag; 100 = normaal, hoger = beter','Verm.':'Vermoeidheid; boven 85% kan een renner niet starten','Dagen':'Koersdagen gereden / streefaantal dit seizoen',
 'Geschikt':'Hoe goed de renner bij dit parcours past (0–99)','Lft':'Leeftijd','Zeges':'Overwinningen dit seizoen','UCI':'UCI-punten dit seizoen','Kwal.':'Kwaliteit van het staflid (1–99)','Klasse':'UCI-klasse: 1.=eendags, 2.=rittenkoers; UWT > Pro > 1 > 2',

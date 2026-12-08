@@ -18,7 +18,10 @@ const app = new Hono();
 
 import { esc, flag, eur, age, PROFILE, KIND, CLASS, rcell, page } from './ui.ts';
 import { registerGame } from './game.ts';
-app.get('/', c => {
+app.get('/', c => c.redirect('/spel'));
+app.get('/beheer', c => c.html(page('Beheer', `<h1>Beheer</h1><div class="sub">Gereedschap rond de data en de simulatie. Hier zie je alles exact, dus niet bedoeld tijdens het spelen.</div>
+<div class="cols" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px">${[['/beheer/overzicht', 'Overzicht', 'Statistieken van de startdata'], ['/ijking', 'IJking', 'Simulatie vergeleken met de uitslagen van 2026'], ['/kalender', 'Data-kalender', 'Alle koersen met parcoursgegevens; losse koersen simuleren'], ['/ploegen', 'Databrowser: ploegen', 'Alle ploegen met exacte ratings'], ['/renners', 'Databrowser: renners', 'Alle renners met exacte ratings'], ['/spel/versie', 'Versie', 'Versie en wat is nieuw']].map(([h, t, d]) => `<a href="${h}" style="display:block;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);text-decoration:none;color:var(--txt)"><b>${t}</b><div class="muted" style="font-size:13px">${d}</div></a>`).join('')}</div>`)));
+app.get('/beheer/overzicht', c => {
   const n = (sql: string, ...p: any[]) => (db.prepare(sql).get(...p) as any).n;
   const meta = Object.fromEntries((db.prepare('SELECT key, value FROM meta').all() as any[]).map(r => [r.key, r.value]));
   const cards = [

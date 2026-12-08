@@ -40,6 +40,8 @@ Open daarna http://localhost:3000/spel. Je spel staat in de map `saves/` naast h
 - stoppen: `docker compose down`
 - bijwerken: `git pull` en dan opnieuw `docker compose up -d --build`
 - andere poort: in `docker-compose.yml` `"3000:3000"` veranderen in bv. `"8080:3000"`
+- melding bij een nieuwe versie (optioneel): kopieer `.env.example` naar `.env` en vul een GitHub-token in met alleen leesrechten op dit repo
+- opslagmomenten staan in `saves/momenten/`; wat er per versie nieuw is staat in `CHANGELOG.md` en in het spel onder de versie
 
 ## Gebruik
 

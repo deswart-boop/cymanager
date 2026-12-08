@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { Hono } from 'hono';
-import { esc, flag, page, CLASS, eur } from './ui.ts';
+import { esc, flag, page, CLASS, eur, KIND, PROFILE } from './ui.ts';
 import { Season } from '../game/season.ts';
 import { newGame, savePath, START_DB } from '../game/setup.ts';
 import { riderRanking, teamRanking, seasonReport } from '../game/rankings.ts';
@@ -22,6 +22,10 @@ import { registerEconomy } from './economy-pages.ts';
 import { balance, scoutView, isScouted } from '../game/economy.ts';
 import { salaryView, askingSalary, willing, onShortlist, ROSTER_MAX } from '../game/scouting.ts';
 import { registerScouting } from './scout-pages.ts';
+import { registerSaves } from './save-pages.ts';
+import { registerWorld } from './world-pages.ts';
+import { listMoments } from '../game/saves.ts';
+import { VERSION, latestVersion } from './version.ts';
 
 const SAVE = process.env.CYMANAGER_SAVE ?? 'seizoen';
 let season: Season | null = null;
@@ -31,6 +35,7 @@ const getSeason = () => {
   return (season = new Season(SAVE));
 };
 const reload = () => { season?.close(); season = null; return getSeason(); };
+const closeSeason = () => { season?.close(); season = null; };
 
 const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const nlDate = (d: string) => `${+d.slice(8)} ${MONTHS[+d.slice(5, 7) - 1]}`;
@@ -62,12 +67,13 @@ const CSS = `<style>
 .side .ico{width:24px;flex:none;display:inline-flex;justify-content:center;align-items:center;font-size:16px;line-height:1;position:relative}.side .lbl{flex:1;line-height:1.2}
 .side .cnt{margin-left:auto;min-width:22px;padding:1px 6px;border-radius:99px;background:var(--gold);color:#2a2410;font-size:11px;font-weight:700;text-align:center;line-height:16px}
 .side .ico .cnt{display:none;position:absolute;top:-7px;right:-10px;min-width:0;padding:0 4px;font-size:10px;line-height:14px}.app.collapsed .side .ico .cnt{display:block}.app.collapsed .side a>.cnt{display:none}.side .tog{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0 0 8px 8px;margin-top:6px;padding-top:10px;font:inherit;font-weight:400;color:var(--mut);cursor:pointer}
-.side .today .short{display:none}.app{transition:grid-template-columns .15s}
+.side .ver{font-size:12px;color:var(--mut)!important;border-top:1px solid var(--line);border-radius:0;margin-top:6px;padding-top:10px}.side .today .short{display:none}.app{transition:grid-template-columns .15s}
 .app.collapsed{grid-template-columns:58px 1fr}.app.collapsed .lbl{display:none}.app.collapsed .side{padding:10px 6px}.app.collapsed .side a,.app.collapsed .side .tog{justify-content:center;padding:8px 0}
 .app.collapsed .side .tog .ico{transform:scaleX(-1)}.app.collapsed .side .today{padding:4px 0 8px;text-align:center;font-size:11px}.app.collapsed .side .today .short{display:inline;width:auto}
 @media(max-width:900px){.app{grid-template-columns:1fr}.side{position:static;flex-direction:row;flex-wrap:wrap}}
 tr.unread a.msg{font-weight:700;color:var(--txt)}tr.readmsg a.msg{font-weight:400;color:var(--mut)}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--gold)}
-.filterbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0 6px}.filterbar label{display:flex;gap:6px;align-items:center;color:var(--mut)}
+.filterbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0 6px}.filterbar a{color:var(--acc)}dialog{background:var(--card);color:var(--txt);border:1px solid #6b5a2a;border-radius:12px;padding:18px 20px;width:min(520px,92vw)}dialog::backdrop{background:#000a}
+.filterbar label{display:flex;gap:6px;align-items:center;color:var(--mut)}
 .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid var(--line)}.pill.start{background:#9be37a;color:#0b2a12;border-color:#9be37a}
 .pill.req{border-color:#f2c14e;color:#f2c14e}.pill.inv{background:#f2c14e;color:#2a2410;border-color:#f2c14e}.pill.done{color:#9be37a;border-color:#2f5a2a}.pill.no{color:var(--mut)}
 tr.my-start td{background:#16301a}tr.my-start td:first-child{box-shadow:inset 4px 0 0 #9be37a}tr.my-aangemeld td:first-child{box-shadow:inset 4px 0 0 #f2c14e}tr.my-uitnodiging td{background:#2a2410}
@@ -91,18 +97,23 @@ export function registerGame(app: Hono) {
   const NAV: [string, string, string, boolean][] = [
     ['/spel', '🏠 Vandaag', 'Dashboard: acties, volgende koers, laatste uitslag', false], ['@ploeg', '🚴 Ploeg', 'Jouw renners: vorm, vermoeidheid, koersdagen, programma', false],
     ['/spel/kalender', '📅 Kalender', 'Alle koersen; aanmelden en zien waar je ploeg start', false], ['/spel/ranking', '🏆 Klassement', 'UCI-rankings van renners en ploegen', false],
+    ['/spel/ploegen', '🏁 Ploegen', 'Alle ploegen van WorldTeam tot Continental', false], ['/spel/renners', '🔎 Renners', 'Alle renners zoeken en filteren', false],
     ['/spel/gazzetta', '📰 La Gazzetta', 'Nieuws uit het peloton', false], ['/spel/postvak', '✉️ Postvak', 'Berichten, uitnodigingen en aanbiedingen', false],
     ['/spel/bestuur', '🎯 Bestuur', 'Contract en doelen van het bestuur', true], ['/spel/financien', '💶 Financiën', 'Kas, inkomsten, uitgaven en grootboek', true],
     ['/spel/sponsors', '🤝 Sponsors', 'Huidige sponsors en nieuwe aanbiedingen', true], ['/spel/staf', '👥 Staf', 'Staf, stafmarkt, delegeren en trainingskampen', true],
     ['/spel/scouting', '🔭 Scouting', 'Scoutopdrachten, shortlist en vrije renners', true],
-    ['/spel/rapport', '📊 Seizoen', 'Seizoensoverzicht van de hele wielerwereld', false],
+    ['/spel/rapport', '📊 Seizoen', 'Seizoensoverzicht van de hele wielerwereld', false], ['/spel/opslaan', '💾 Opslaan', 'Opslagmomenten maken en laden, nieuw spel', false],
   ];
+  let upd = false;
+  const checkUpd = () => latestVersion().then(v => { upd = v.newer; }).catch(() => {});
+  checkUpd(); setInterval(checkUpd, 6 * 3600e3).unref();
   const gpage = (title: string, s: Season, body: string, flash = '') => page(title, `${CSS}<div class="app"><script>try{if(localStorage.getItem('cym-menu')==='1')document.currentScript.parentNode.classList.add('collapsed')}catch(e){}</script><aside class="side">
     <div class="today" title="Huidige speldatum"><span class="lbl">📅 ${nlDate(s.date)} ${s.date.slice(0, 4)}</span><span class="ico short">${nlDate(s.date)}</span></div>
     ${NAV.filter(n => !n[3] || s.manual).filter(n => n[0] !== '@ploeg' || s.focus).map(([href, label, tip]) => { const h = href === '@ploeg' ? `/spel/ploeg/${esc(s.focus!)}` : href;
       const [ico, ...txt] = label.split(' ');
       const badge = href === '/spel/postvak' ? unread(s) : '';
       return `<a href="${h}" title="${esc(txt.join(' '))}: ${esc(tip)}"><span class="ico">${ico}${badge}</span><span class="lbl">${txt.join(' ')}</span>${badge}</a>`; }).join('')}
+    <a href="/spel/versie" class="ver" title="Versie en wat is nieuw${upd ? ': er is een nieuwere versie!' : ''}"><span class="ico">${upd ? '⬆️' : 'ℹ️'}</span><span class="lbl">v${VERSION}${upd ? ' · update' : ''}</span></a>
     <button type="button" class="tog" title="Menu in- of uitklappen" onclick="var a=this.closest('.app');a.classList.toggle('collapsed');try{localStorage.setItem('cym-menu',a.classList.contains('collapsed')?'1':'0')}catch(e){}"><span class="ico">⇤</span><span class="lbl">Inklappen</span></button>
     </aside><section class="mainc">${flash ? `<div class="act"><span class="t">${esc(flash)}</span></div>` : ''}${body}</section></div>`);
   const contract = (s: Season) => { const r = s.db.prepare("SELECT value FROM game WHERE key = 'contract'").get() as any; return r ? JSON.parse(r.value) : null; };
@@ -117,7 +128,9 @@ export function registerGame(app: Hono) {
     if (!s) {
       return c.html(page('Nieuw spel', `${CSS}<h1>Cymanager – nieuw spel</h1><p class="muted">Seizoen 2027. Je begint als manager zonder ploeg; in je postvak liggen twee aanbiedingen van Italiaanse Continental-ploegen.</p>
       <form class="f" method="post" action="/spel/nieuw"><input name="manager" placeholder="Jouw naam" required><input name="seed" placeholder="seed (optioneel)" size="14"><button>Start</button></form>
-      <details><summary class="muted">Of: een ploeg volgen zonder zelf te sturen</summary><form class="f" method="post" action="/spel/nieuw" style="margin-top:10px">${teamSelect()}<button>Volg ploeg</button></form></details>`));
+      <details><summary class="muted">Of: een ploeg volgen zonder zelf te sturen</summary><form class="f" method="post" action="/spel/nieuw" style="margin-top:10px">${teamSelect()}<button>Volg ploeg</button></form></details>
+      ${listMoments().length ? `<h2>Of laad een opslagmoment</h2><table><tr><th>Naam</th><th>Speldatum</th><th>Ploeg</th><th></th></tr>${listMoments().map(m => `<tr><td>${esc(m.name)}</td><td>${nlDate(m.game_date)} ${m.game_date.slice(0, 4)}</td><td>${esc(m.team ?? '')}</td>
+        <td><form method="post" action="/spel/opslaan/${m.id}/laden"><input type="hidden" name="eerst" value="nee"><button>Laden</button></form></td></tr>`).join('')}</table>` : ''}`));
     }
     if (s.phase === 'aanbod') return c.html(offersPage(s));
     const flash = c.req.query('m') ?? '';
@@ -234,7 +247,6 @@ export function registerGame(app: Hono) {
     reload();
     return c.redirect('/spel');
   });
-  app.get('/spel/opnieuw', c => { season?.close(); season = null; if (fs.existsSync(savePath(SAVE))) fs.rmSync(savePath(SAVE)); return c.redirect('/spel'); });
 
   app.post('/spel/door', async c => {
     const s = getSeason(); if (!s) return c.redirect('/spel');
@@ -369,7 +381,7 @@ export function registerGame(app: Hono) {
     const chosen = new Set<number>(plan?.by === 'speler' ? plan.riders : [...advice]);
     const stages = spec.stages.map(st => st.kind === 'road' ? `p${st.profile}` : st.kind).join(' ');
     return c.html(gpage('Selectie', s, `<h1>${flag(race.country)} ${esc(race.name)} – selectie en tactiek</h1>
-    <div class="sub">${esc(race.class)} · ${range(race.start_date, race.end_date)} · ${spec.stages.length} ${spec.stages.length > 1 ? 'ritten' : 'koersdag'} (${esc(stages)}) · <a href="/koers/${esc(race.id)}">parcours</a> · ${n} renners</div>
+    <div class="sub">${esc(race.class)} · ${range(race.start_date, race.end_date)} · ${spec.stages.length} ${spec.stages.length > 1 ? 'ritten' : 'koersdag'} (${esc(stages)}) · <a href="/spel/koers/${esc(race.id)}#parcours">parcours</a> · ${n} renners</div>
     ${!entered ? '<p class="warn">Je ploeg staat (nog) niet aan de start van deze koers. Je kunt alvast een selectie voorbereiden.</p>' : ''}
     ${done ? '<p class="warn">Deze koers is al verreden.</p>' : ''}
     <form method="post" action="/spel/selectie/${esc(race.id)}">
@@ -431,7 +443,7 @@ export function registerGame(app: Hono) {
     const mineEntered = s.focus && s.entries.get(race.id)?.has(s.focus);
     const mijn = !!s.focus && c.req.query('mijn') === '1';
     let body = `<h1>${flag(race.country)} ${esc(race.name)}</h1><div class="sub">${esc(race.class)} · ${range(race.start_date, race.end_date)} · ${spec.stages.length} ${spec.stages.length === 1 ? 'koersdag' : 'ritten'} · ${STATUS[st]}
-      · <a href="/koers/${esc(race.id)}">parcours</a>${s.manual && mineEntered && st !== 'verreden' ? ` · <a href="/spel/selectie/${esc(race.id)}">selectie en tactiek</a>` : ''}</div>`;
+      · <a href="#parcours">parcours</a>${s.manual && mineEntered && st !== 'verreden' ? ` · <a href="/spel/selectie/${esc(race.id)}">selectie en tactiek</a>` : ''}</div>`;
     const ent = s.db.prepare(`SELECT e.team_id, e.how, t.name, t.class, t.country FROM entries e JOIN teams t ON t.id = e.team_id WHERE e.race_id = ? ORDER BY CASE t.class WHEN 'WT' THEN 0 WHEN 'PRT' THEN 1 ELSE 2 END, t.name`).all(race.id) as any[];
     if (st === 'verreden') {
       const plan = s.manual ? getPlan(s, race.id) : null;
@@ -456,6 +468,12 @@ export function registerGame(app: Hono) {
     }
     if (ent.length) body += `<h2>Deelnemende ploegen (${ent.length})</h2><table><tr><th>Ploeg</th><th>Niveau</th><th>Land</th><th>Hoe</th></tr>${ent.map(e => `<tr${s.focus === e.team_id ? ' class="mine"' : ''}><td>${tlink(e.team_id, e.name)}</td><td>${CLASS[e.class]}</td><td>${flag(e.country)}</td><td>${HOW[e.how] ?? e.how}</td></tr>`).join('')}</table>`;
     else if (st === 'gepland') body += `<p class="muted">De deelnemers worden 21 dagen voor de start bekend (${nlDate(addDays(race.start_date, -21))}).</p>`;
+    const stRows = s.db.prepare('SELECT * FROM stages WHERE race_id = ? ORDER BY stage_no, id').all(race.id) as any[];
+    body += `<h2 id="parcours">Parcours</h2><table><tr><th>Rit</th><th>Datum</th><th>Type</th><th>Profiel</th><th class="num">Afstand</th><th class="num">Hoogtemeters</th><th class="num" title="Stijging op de slotkilometer">% slot</th><th class="num">Kasseien</th><th class="num">Grind</th><th>Start – finish</th></tr>
+      ${stRows.map(x => `<tr><td>${esc(x.label)}</td><td data-v="${x.date}">${nlDate(x.date)}</td><td>${KIND[x.kind] ?? x.kind}</td><td data-v="${x.profile ?? 0}">${x.profile ? `${'▲'.repeat(x.profile)} <span class="muted">${PROFILE[x.profile]}</span>` : '–'}</td>
+        <td class="num">${x.distance_km ? Math.round(x.distance_km) + ' km' : '–'}</td><td class="num">${x.vertical_m ?? '–'}</td><td class="num">${x.final_gradient ?? '–'}</td><td class="num">${x.cobbles_km ? x.cobbles_km + ' km' : '–'}</td><td class="num">${x.gravel_km ? x.gravel_km + ' km' : '–'}</td>
+        <td>${esc([x.departure, x.arrival].filter(Boolean).join(' – '))}</td></tr>`).join('')}</table>
+      <p class="muted" style="font-size:12px">Parcours ${race.profile_source === 'generated' ? 'geschat (geen gegevens van de vorige editie)' : 'gebaseerd op de editie van 2026'}.</p>`;
     return c.html(gpage(race.name, s, body));
   });
 
@@ -602,4 +620,6 @@ export function registerGame(app: Hono) {
   });
   registerEconomy(app, { getSeason, gpage, nlDate });
   registerScouting(app, { getSeason, gpage, nlDate, rlink, tlink, rng });
+  registerSaves(app, { getSeason, closeSeason, SAVE, gpage, nlDate });
+  registerWorld(app, { getSeason, gpage, nlDate, rlink, tlink, rng });
 }

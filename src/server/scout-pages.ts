@@ -28,8 +28,8 @@ export function registerScouting(app: Hono, { getSeason, gpage, nlDate, rlink, t
       const sv = salaryView(s, id);
       const best = Object.entries(TYPES).map(([k, [l, keys]]) => ({ l, v: Math.max(...keys.map(x => row[x])) })).sort((a, b) => b.v - a.v)[0];
       return `<tr><td>${rlink(id, r.name, r.nation)}${isScouted(s, id) ? ' <span title="Gescout: ratings exact">✓</span>' : ''}</td><td>${row.team_id ? tlink(row.team_id, r.teamName) : '<span class="pill start">vrij</span>'}</td>
-        <td class="num">${r.age}</td><td class="num" data-v="${row.average}">${rng(s, id, 'average', row.average)}</td><td data-v="${best.v}">${best.l.replace(/s$/, '').replace(/renner$/, '')} <span class="muted">${rng(s, id, Object.entries(TYPES).find(t => t[1][0] === best.l)![1][1].reduce((a, k) => row[k] > row[a] ? k : a), best.v)}</span></td>
-        <td class="num" data-v="${row.potential}">${rng(s, id, 'potential', row.potential)}</td><td class="num">${row.team_id ? row.contract_until : '–'}</td>
+        <td class="num">${r.age}</td><td class="num">${rng(s, id, 'average', row.average)}</td><td>${best.l.replace(/s$/, '').replace(/renner$/, '')} <span class="muted">${rng(s, id, Object.entries(TYPES).find(t => t[1][0] === best.l)![1][1].reduce((a, k) => row[k] > row[a] ? k : a), best.v)}</span></td>
+        <td class="num">${rng(s, id, 'potential', row.potential)}</td><td class="num">${row.team_id ? row.contract_until : '–'}</td>
         <td class="num" data-v="${sv.lo}">${sv.exact ? eur(sv.lo) : `${eur(sv.lo)}–${eur(sv.hi).replace('€ ', '')}`}</td></tr>`;
     }).join('');
   };

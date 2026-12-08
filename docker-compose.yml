@@ -7,4 +7,7 @@ services:
       - "3000:3000"
     volumes:
       - ./saves:/app/saves
+    env_file:
+      - path: .env
+        required: false
     restart: unless-stopped
