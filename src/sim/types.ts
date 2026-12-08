@@ -8,6 +8,7 @@ export interface Hidden { aggression: number; positioning: number; recovery: num
 
 export interface SimRider {
   id: number;
+  mechFactor?: number;   // materiaal + mecanicien (1 = normaal)
   name: string;          // "Tadej Pogačar"
   short: string;         // "Pogačar" (voor verslagen)
   nation: string | null;

@@ -143,3 +143,60 @@ CREATE TABLE IF NOT EXISTS race_plan (
   sprinter_id INTEGER,
   by          TEXT NOT NULL              -- speler | ploegleider
 );
+
+-- ===== Fase 5: financiën, sponsors, staf, delegeren =====
+CREATE TABLE IF NOT EXISTS finance (
+  id          INTEGER PRIMARY KEY,
+  date        TEXT NOT NULL,
+  category    TEXT NOT NULL,     -- sponsors | startgeld | prijzengeld | bonus | salarissen | staf | reizen | inschrijving | materiaal | voertuigen | verzekering | licentie | training | ontslag
+  amount      INTEGER NOT NULL,  -- + inkomsten, - uitgaven
+  description TEXT,
+  race_id     TEXT
+);
+CREATE INDEX IF NOT EXISTS finance_date ON finance(date);
+
+CREATE TABLE IF NOT EXISTS sponsors (
+  id        INTEGER PRIMARY KEY,
+  slot      TEXT NOT NULL,       -- hoofd | co | fiets | onderdelen | banden | kleding | voeding
+  brand     TEXT NOT NULL,
+  quality   INTEGER NOT NULL,    -- 1..5 (materiaal) / aanzien (hoofd, co)
+  cash      INTEGER NOT NULL,    -- euro per jaar
+  material  INTEGER NOT NULL,    -- waarde materiaal per jaar
+  bonus_win INTEGER NOT NULL DEFAULT 0,
+  bonus_pro INTEGER NOT NULL DEFAULT 0,   -- per gereden .Pro-koers of hoger
+  start     TEXT,                -- ingangsdatum
+  until     INTEGER NOT NULL,    -- laatste seizoen
+  status    TEXT NOT NULL,       -- actief | aanbod | afgewezen | verlopen | beeindigd
+  offered   TEXT,
+  expires   TEXT,
+  advice    TEXT                 -- advies van de commercieel medewerker
+);
+
+CREATE TABLE IF NOT EXISTS staff (
+  id        INTEGER PRIMARY KEY,
+  name      TEXT NOT NULL,
+  nation    TEXT,
+  age       INTEGER,
+  role      TEXT NOT NULL,       -- ploegleider | trainer | soigneur | dokter | mecanicien | scout | commercieel
+  quality   INTEGER NOT NULL,    -- 1..99
+  spec      TEXT,                -- specialisatie (bv. klassiekers, rittenkoersen, jeugd)
+  salary    INTEGER NOT NULL,
+  team_id   TEXT,                -- NULL = vrij op de markt
+  until     INTEGER,
+  min_level INTEGER NOT NULL DEFAULT 0   -- 0 = wil overal werken; hoger = eist een ploeg met meer aanzien
+);
+
+CREATE TABLE IF NOT EXISTS delegation (
+  task TEXT PRIMARY KEY,         -- selectie | programma | sponsors | training
+  mode TEXT NOT NULL             -- zelf | voorstel | automatisch
+);
+
+CREATE TABLE IF NOT EXISTS camps (
+  id       INTEGER PRIMARY KEY,
+  place    TEXT NOT NULL,
+  start    TEXT NOT NULL,
+  end      TEXT NOT NULL,
+  riders   TEXT NOT NULL,        -- JSON-lijst
+  cost     INTEGER NOT NULL,
+  done     INTEGER NOT NULL DEFAULT 0
+);

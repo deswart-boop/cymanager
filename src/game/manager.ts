@@ -8,6 +8,7 @@ import type { Season } from './season.ts';
 import type { RaceSpec } from './fit.ts';
 import { fieldSize, importance } from './world.ts';
 import type { Tactic } from '../sim/types.ts';
+import { setupEconomy } from './economy.ts';
 
 export const INVITE_LEAD = 35;   // uitnodiging komt 35 dagen vooraf
 export const DEADLINE_LEAD = 22; // reageren uiterlijk 22 dagen vooraf (een dag voor de deelnemers vastliggen)
@@ -70,7 +71,10 @@ export function acceptOffer(db: DatabaseSync, offerId: number) {
   const set = db.prepare('INSERT OR REPLACE INTO game (key, value) VALUES (?, ?)');
   set.run('focus_team', o.team_id); set.run('control', 'speler'); set.run('phase', 'spel');
   const og = JSON.parse(o.goals);
-  set.run('contract', JSON.stringify({ team: o.team_id, until: 2027, salary: o.salary, budget: o.budget, goals: og.goals, breakdown: og.budget }));
+  const contract = { team: o.team_id, until: 2027, salary: o.salary, budget: o.budget, goals: og.goals, breakdown: og.budget };
+  set.run('contract', JSON.stringify(contract));
+  const seed = +(db.prepare("SELECT value FROM game WHERE key = 'seed'").get() as any).value;
+  setupEconomy(db, seed, o.team_id, contract);
   const t = db.prepare('SELECT name FROM teams WHERE id = ?').get(o.team_id) as any;
   const date = (db.prepare("SELECT value FROM game WHERE key = 'date'").get() as any).value;
   db.prepare('INSERT INTO messages (date, kind, title, body) VALUES (?, ?, ?, ?)').run(date, 'info', `Welkom bij ${t.name}!`,
@@ -229,12 +233,16 @@ export function pendingDecisions(s: Season) {
   const out: { kind: string; raceId: string; title: string; due: string }[] = [];
   for (const r of s.db.prepare("SELECT * FROM player_requests WHERE status = 'uitgenodigd' ORDER BY deadline").all() as any[])
     out.push({ kind: 'uitnodiging', raceId: r.race_id, title: `Uitnodiging ${s.specById.get(r.race_id)!.race.name}`, due: r.deadline });
+  const selAuto = (s.db.prepare("SELECT mode FROM delegation WHERE task = 'selectie'").get() as any)?.mode === 'automatisch';
   for (const spec of s.specs) {
     if (spec.race.start_date < s.date || spec.race.start_date > addDays(s.date, 14)) continue;
     if (!s.entries.get(spec.race.id)?.has(s.focus!)) continue;
+    if (selAuto) continue;
     const plan = s.db.prepare("SELECT by FROM race_plan WHERE race_id = ?").get(spec.race.id) as any;
     if (!plan || plan.by !== 'speler') out.push({ kind: 'selectie', raceId: spec.race.id, title: `Selectie ${spec.race.name}`, due: spec.race.start_date });
   }
+  for (const o of s.db.prepare("SELECT id, slot, brand, expires FROM sponsors WHERE status = 'aanbod' ORDER BY expires").all() as any[])
+    out.push({ kind: 'sponsor', raceId: String(o.id), title: `Sponsoraanbod ${o.brand}`, due: o.expires });
   return out.sort((a, b) => a.due.localeCompare(b.due));
 }
 

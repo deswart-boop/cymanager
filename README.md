@@ -3,7 +3,7 @@
 Wielermanagementspel: je bent manager van een klein Italiaans Continental-ploegje, met echte renners en de echte kalender (start 2027).
 Zie het ontwerpdocument in het Claude-project (`ontwerp/cymanager-ontwerpdocument.md`).
 
-## Status: fase 4 – speelbare webapp (fase 1: startdata, 2: simulatiemotor, 3: seizoenslus)
+## Status: fase 5 – financiën, sponsors, staf en delegeren (1: startdata, 2: simulatiemotor, 3: seizoenslus, 4: webapp)
 
 - `src/db/schema.sql` – datamodel (ploegen, renners, koersen, ritten)
 - `src/import/` – bouwt `data/cymanager.db` uit de ruwe bestanden in `data/raw/`
@@ -22,8 +22,9 @@ Zie het ontwerpdocument in het Claude-project (`ontwerp/cymanager-ontwerpdocumen
   - `season.ts` – dag voor dag: deelname (UCI-regels, wildcards), selecties, simulatie, uitslagen, conditie, blessures
   - `rankings.ts` – UCI-ranking (renners, ploegen, Italië, U23) en seizoensrapport
   - `manager.ts` – speler: aanbiedingen en begroting, doelen, uitnodigingen, aanmelden, voorgesteld programma, selectie en tactiek
+  - `economy.ts` – financiën (grootboek, maandposten, kosten/opbrengsten per koers volgens de UCI-prijzenschaal 2026), sponsors met echte materiaalmerken en hun effect, staf en stafmarkt, delegeren, trainingskampen, scout-bereiken
   - `world.ts`, `fit.ts` – vaste wereldgegevens en geschiktheid renner/koers
-- `src/server/` – databrowser (`index.ts`), spelpagina's (`game.ts`), gedeelde opmaak (`ui.ts`)
+- `src/server/` – databrowser (`index.ts`), spelpagina's (`game.ts`, `economy-pages.ts`), gedeelde opmaak (`ui.ts`)
 
 ## Gebruik
 

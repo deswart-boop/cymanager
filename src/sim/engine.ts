@@ -159,7 +159,7 @@ function simulateRoad(spec: StageSpec, riders: SimRider[], opts: StageOptions, R
       const km = Math.round(R.range(10, D - 3));
       crashGroups.push([r.id, km]);
     }
-    const pm = p.mechBase * (spec.cobbles + spec.gravel > 5 ? 3 : 1);
+    const pm = p.mechBase * (r.mechFactor ?? 1) * (spec.cobbles + spec.gravel > 5 ? 3 : 1);
     if (R.next() < pm) {
       const km = Math.round(R.range(5, D - 2));
       const late = km > D - 15;
@@ -346,7 +346,7 @@ function simulateITT(spec: StageSpec, riders: SimRider[], opts: StageOptions, R:
     const nm = /\.2$/.test(opts.raceClass) ? p.smallRaceNoise : /\.1$/.test(opts.raceClass) ? 1 + (p.smallRaceNoise - 1) * 0.6 : 1;
     const speed = base * (1 + (ttRating(r, spec) - 75) * p.ttPerPoint) * formMult(r) * (1 + R.normal(0, p.sigmaTT * nm));
     let t = D / speed * 3600;
-    if (R.next() < p.mechBase * 0.5) t += R.range(15, 45);
+    if (R.next() < p.mechBase * 0.5 * (r.mechFactor ?? 1)) t += R.range(15, 45);
     return { r, t };
   }).sort((a, b) => a.t - b.t);
   const best = times[0].t;

@@ -1,6 +1,6 @@
 {
   "name": "cymanager",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Wielermanagementspel – fase 4: speelbare webapp",
   "scripts": {
     "build-db": "node --no-warnings --import tsx src/import/build.ts",

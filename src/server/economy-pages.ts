@@ -1,0 +1,143 @@
+/**
+ * Fase 5-pagina's: financiën, sponsors, staf (+ markt, delegeren, trainingskamp).
+ */
+import type { Hono } from 'hono';
+import { esc, flag, eur } from './ui.ts';
+import type { Season } from '../game/season.ts';
+import {
+  balance, SLOT_NL, MATERIAL_SLOTS, MATERIAL_NEED, BRANDS, ROLE_NL, ROLE_EFFECT, type Role, type Slot, teamStaff, delegationMode,
+  acceptSponsor, rejectSponsor, hireStaff, fireStaff, teamReputation, staffQ, scoutWidth, CAMP_PLACES, bookCamp, materialOf,
+} from '../game/economy.ts';
+import { addDays } from '../import/util.ts';
+
+interface Ctx { getSeason: () => Season | null; gpage: (t: string, s: Season, b: string, f?: string) => string; nlDate: (d: string) => string }
+
+const CAT_NL: Record<string, string> = {
+  sponsors: 'Sponsors', startgeld: 'Startgeld', prijzengeld: 'Prijzengeld', bonus: 'Sponsorbonussen', salarissen: 'Salarissen renners', staf: 'Staf',
+  reizen: 'Reizen en hotels', inschrijving: 'Inschrijfgeld', materiaal: 'Materiaal', voertuigen: 'Voertuigen', verzekering: 'Verzekering', licentie: 'Licentie',
+  training: 'Trainingskampen', ontslag: 'Ontslagvergoedingen',
+};
+const stars = (q: number) => '★'.repeat(q) + '<span class="muted">' + '★'.repeat(5 - q) + '</span>';
+const DELEG: [string, string, string][] = [
+  ['selectie', 'Selectie en tactiek', 'automatisch: de ploegleider kiest selectie en tactiek, de klok stopt niet meer · voorstel: de klok stopt, het voorstel staat klaar'],
+  ['programma', 'Koersprogramma (.1 en .2)', 'automatisch: de ploegleider meldt de ploeg elke maand aan voor koersen · uitnodigingen beantwoord je altijd zelf'],
+  ['sponsors', 'Materiaalsponsors', 'automatisch: de commercieel medewerker accepteert betere aanbiedingen zelf · voorstel: je krijgt zijn advies erbij'],
+];
+
+export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
+  const need = (c: any) => { const s = getSeason(); return s && s.manual ? s : null; };
+  const contract = (s: Season) => JSON.parse((s.db.prepare("SELECT value FROM game WHERE key = 'contract'").get() as any).value);
+
+  // ------------------------------------------------ financiën
+  app.get('/spel/financien', c => {
+    const s = need(c); if (!s) return c.redirect('/spel');
+    const k = contract(s); const b = k.breakdown ?? {};
+    const bal = balance(s.db);
+    const cats = s.db.prepare('SELECT category, sum(amount) a FROM finance GROUP BY category ORDER BY a DESC').all() as any[];
+    const inc = cats.filter(x => x.a > 0), exp = cats.filter(x => x.a < 0);
+    const months = s.db.prepare(`SELECT substr(date, 1, 7) m, sum(CASE WHEN amount > 0 THEN amount ELSE 0 END) i, sum(CASE WHEN amount < 0 THEN amount ELSE 0 END) u FROM finance GROUP BY m ORDER BY m`).all() as any[];
+    let run = 0;
+    const max = Math.max(1, ...months.map(m => Math.max(m.i, -m.u)));
+    const ledger = s.db.prepare('SELECT * FROM finance ORDER BY date DESC, id DESC LIMIT 80').all() as any[];
+    const planned: [string, number][] = [['Salarissen renners', b.riders], ['Staf', b.staff], ['Reizen en hotels', b.travel], ['Materiaal', b.material], ['Voertuigen', b.vehicles], ['Licentie', b.licence], ['Verzekering', b.insurance]];
+    return c.html(gpage('Financiën', s, `<h1>Financiën</h1><div class="sub">Begroting 2027: ${eur(k.budget)} · bijgewerkt t/m ${nlDate(s.date)}</div>
+    <div class="dash">
+      <div class="card c4"><h3>Kas</h3><div class="huge" style="color:${bal < 0 ? '#ff7a7a' : 'var(--gold)'}">${eur(bal)}</div><p class="muted">${bal < 0 ? 'De kas staat rood. Het bestuur kijkt mee.' : 'Sponsorgeld komt maandelijks binnen; salarissen en vaste lasten gaan er maandelijks af, reiskosten en prijzengeld per koers.'}</p></div>
+      <div class="card c4"><h3>Inkomsten</h3><table>${inc.map(x => `<tr><td>${CAT_NL[x.category] ?? x.category}</td><td class="num ok">${eur(x.a)}</td></tr>`).join('') || '<tr><td class="muted">Nog niets</td></tr>'}</table></div>
+      <div class="card c4"><h3>Uitgaven</h3><table>${exp.reverse().map(x => `<tr><td>${CAT_NL[x.category] ?? x.category}</td><td class="num">${eur(-x.a)}</td></tr>`).join('') || '<tr><td class="muted">Nog niets</td></tr>'}</table></div>
+      <div class="card c7"><h3>Per maand</h3><table><tr><th>Maand</th><th>Inkomsten</th><th></th><th>Uitgaven</th><th class="num">Kas</th></tr>${months.map(m => { run += m.i + m.u;
+        return `<tr><td>${m.m}</td><td class="num ok">${eur(m.i)}</td><td style="width:40%"><div class="bar"><i class="ok" style="width:${100 * m.i / max}%"></i></div><div class="bar"><i style="width:${-100 * m.u / max}%;background:#ff7a7a"></i></div></td><td class="num">${eur(-m.u)}</td><td class="num">${eur(run)}</td></tr>`; }).join('')}</table></div>
+      <div class="card c5"><h3>Begroting van het bestuur</h3><table>${planned.map(([l, v]) => `<tr><td>${l}</td><td class="num">${eur(v ?? 0)}</td></tr>`).join('')}<tr><td><b>Totaal</b></td><td class="num"><b>${eur(b.total ?? k.budget)}</b></td></tr></table>
+        <p class="muted" style="font-size:12px">Prijzengeld volgens de UCI-schaal 2026 (bv. winnaar van een 1.2-koers € 2.425, van een rit in een 2.2 € 1.205). Bij rittenkoersen vanaf .1 betaalt de organisator de hotels.</p></div>
+      <div class="card c12"><h3>Grootboek (laatste 80)</h3><table><tr><th>Datum</th><th>Post</th><th>Omschrijving</th><th class="num">Bedrag</th></tr>${ledger.map(l => `<tr><td>${nlDate(l.date)}</td><td>${CAT_NL[l.category] ?? l.category}</td><td>${l.race_id ? `<a href="/spel/koers/${esc(l.race_id)}">${esc(l.description)}</a>` : esc(l.description)}</td><td class="num ${l.amount > 0 ? 'ok' : ''}">${eur(l.amount)}</td></tr>`).join('')}</table></div>
+    </div>`));
+  });
+
+  // ------------------------------------------------ sponsors
+  app.get('/spel/sponsors', c => {
+    const s = need(c); if (!s) return c.redirect('/spel');
+    const act = s.db.prepare("SELECT * FROM sponsors WHERE status = 'actief'").all() as any[];
+    const offers = s.db.prepare("SELECT * FROM sponsors WHERE status = 'aanbod' ORDER BY expires").all() as any[];
+    const hist = s.db.prepare("SELECT * FROM sponsors WHERE status IN ('afgewezen','verlopen','beeindigd') ORDER BY id DESC LIMIT 20").all() as any[];
+    const mat = materialOf(s, s.focus!);
+    const cq = staffQ(s, 'commercieel');
+    const bySlot = (sl: string) => act.find(x => x.slot === sl);
+    const extraCo = act.filter(x => x.slot === 'co').slice(1);
+    const row = (sl: Slot) => { const x = bySlot(sl);
+      return `<tr><td>${SLOT_NL[sl]}</td><td>${x ? `<b>${esc(x.brand)}</b>` : '<span class="muted">– zelf inkopen –</span>'}</td><td>${MATERIAL_SLOTS.includes(sl) ? stars(Math.round(mat[sl])) : x ? stars(x.quality) : ''}</td>
+        <td class="num">${x?.cash ? eur(x.cash) : ''}</td><td class="num">${x?.material ? eur(x.material) : MATERIAL_NEED[sl] ? `<span class="muted">−${eur(MATERIAL_NEED[sl])}</span>` : ''}</td><td>${x ? `t/m ${x.until}` : ''}</td>
+        <td class="muted" style="font-size:12px;white-space:normal">${[x?.bonus_win ? `${eur(x.bonus_win)} per zege` : '', x?.bonus_pro ? `${eur(x.bonus_pro)} per .Pro-koers` : ''].filter(Boolean).join(' · ')}</td></tr>`; };
+    const mode = delegationMode(s.db, 'sponsors');
+    return c.html(gpage('Sponsors', s, `<h1>Sponsors</h1><div class="sub">${cq ? `Commercieel medewerker aanwezig (kwaliteit ${cq}): vaker en betere aanbiedingen.` : 'Geen commercieel medewerker: weinig en kleine aanbiedingen. <a href="/spel/staf?rol=commercieel">Zoek er een →</a>'} · delegatie: ${mode}</div>
+    <div class="dash"><div class="card c8"><h3>Huidige sponsors</h3><table><tr><th>Plek</th><th>Merk</th><th>Kwaliteit</th><th class="num">Geld/jaar</th><th class="num">Materiaal/jaar</th><th>Contract</th><th>Bonussen</th></tr>
+      ${(['hoofd', 'co', 'fiets', 'onderdelen', 'banden', 'kleding', 'voeding'] as Slot[]).map(row).join('')}${extraCo.map(x => `<tr><td>Co-sponsor</td><td><b>${esc(x.brand)}</b></td><td></td><td class="num">${eur(x.cash)}</td><td></td><td>t/m ${x.until}</td><td></td></tr>`).join('')}</table></div>
+      <div class="card c4"><h3>Wat doet materiaal?</h3><ul class="list" style="font-size:13px"><li><b>Fiets</b> – tijdrijden en klimmen</li><li><b>Groepset & wielen</b> – tijdrijden, vlak</li><li><b>Banden</b> – minder lekke banden en pech</li>
+        <li><b>Kleding</b> – een beetje aerodynamica</li><li><b>Voeding</b> – sneller herstel</li></ul><p class="muted" style="font-size:12px">Zonder sponsor koop je het zelf in (basismateriaal ★★). Een topmerk scheelt tot ±2 ratingpunten in een tijdrit.</p></div>
+      <div class="card c12"><h3>Aanbiedingen</h3>${offers.length ? `<table><tr><th>Plek</th><th>Merk</th><th>Kwaliteit</th><th class="num">Geld/jaar</th><th class="num">Materiaal/jaar</th><th>Contract</th><th>Geldig tot</th><th>Advies</th><th></th></tr>${offers.map(o => `<tr><td>${SLOT_NL[o.slot as Slot]}</td><td><b>${esc(o.brand)}</b></td><td>${stars(o.quality)}</td>
+        <td class="num">${o.cash ? eur(o.cash) : ''}</td><td class="num">${o.material ? eur(o.material) : ''}</td><td>t/m ${o.until}</td><td>${nlDate(o.expires)}</td><td class="muted" style="font-size:12px;white-space:normal">${esc(o.advice ?? '—')}</td>
+        <td><form method="post" action="/spel/sponsor/${o.id}" style="display:flex;gap:6px"><button name="a" value="ja">Accepteren</button><button name="a" value="nee" style="background:transparent;border:1px solid var(--acc);color:var(--acc)">Afwijzen</button></form></td></tr>`).join('')}</table>`
+        : '<p class="muted">Geen openstaande aanbiedingen. Nieuwe aanbiedingen komen in je postvak.</p>'}</div>
+      ${hist.length ? `<div class="card c12"><h3>Eerdere aanbiedingen</h3><table>${hist.map(h => `<tr><td>${SLOT_NL[h.slot as Slot]}</td><td>${esc(h.brand)}</td><td>${stars(h.quality)}</td><td class="muted">${h.status}</td></tr>`).join('')}</table></div>` : ''}
+    </div>`, c.req.query('m') ?? ''));
+  });
+  app.post('/spel/sponsor/:id', async c => {
+    const s = need(c); if (!s) return c.redirect('/spel');
+    const f = await c.req.parseBody();
+    let msg = '';
+    if (f.a === 'ja') { const err = acceptSponsor(s, +c.req.param('id')); msg = err ? `Niet gelukt: ${err}` : 'Sponsor getekend.'; }
+    else { rejectSponsor(s, +c.req.param('id')); msg = 'Aanbod afgewezen.'; }
+    return c.redirect('/spel/sponsors?m=' + encodeURIComponent(msg));
+  });
+
+  // ------------------------------------------------ staf, markt, delegeren, training
+  app.get('/spel/staf', c => {
+    const s = need(c); if (!s) return c.redirect('/spel');
+    const own = teamStaff(s.db, s.focus!);
+    const rol = (c.req.query('rol') ?? '') as Role | '';
+    const market = s.db.prepare(`SELECT * FROM staff WHERE team_id IS NULL ${rol ? 'AND role = ?' : ''} ORDER BY quality DESC LIMIT 60`).all(...(rol ? [rol] : [])) as any[];
+    const rep = teamReputation(s);
+    const staffPay = own.reduce((a, x) => a + x.salary, 0);
+    const roles = Object.keys(ROLE_NL) as Role[];
+    const camps = s.db.prepare('SELECT * FROM camps ORDER BY start DESC').all() as any[];
+    const myRiders = s.teams.get(s.focus!)!.riders.map(id => s.riders.get(id)!).sort((a, b) => b.avg - a.avg);
+    const qcell = (q: number) => `<td class="num ${q >= 75 ? 'r5' : q >= 60 ? 'r4' : q >= 40 ? 'r3' : 'r2'}">${q}</td>`;
+    return c.html(gpage('Staf', s, `<h1>Staf</h1><div class="sub">${own.length} stafleden · salarissen ${eur(staffPay)} per jaar · aanzien van de ploeg: ${['bescheiden', 'groeiend', 'gevestigd'][rep]}</div>
+    <div class="dash">
+      <div class="card c7"><h3>Jouw staf</h3><table><tr><th>Naam</th><th>Rol</th><th class="num">Kwal.</th><th>Specialisatie</th><th class="num">Salaris</th><th>T/m</th><th></th></tr>
+        ${own.map(x => `<tr><td>${flag(x.nation)} ${esc(x.name)} <span class="muted">${x.age}</span></td><td>${ROLE_NL[x.role as Role]}</td>${qcell(x.quality)}<td class="muted">${esc(x.spec)}</td><td class="num">${eur(x.salary)}</td><td>${x.until}</td>
+          <td><form method="post" action="/spel/staf/ontslaan/${x.id}" onsubmit="return confirm('${esc(x.name)} ontslaan? Dit kost 3 maanden salaris.')"><button title="Ontslaan" style="background:transparent;border:1px solid #ff7a7a;color:#ff7a7a;padding:2px 8px">✕</button></form></td></tr>`).join('')}</table>
+        <h3 style="margin-top:16px">Wat doen ze?</h3><table>${roles.map(r => { const q = staffQ(s, r); return `<tr><td>${ROLE_NL[r]}</td><td class="muted" style="white-space:normal;font-size:12px">${ROLE_EFFECT[r]}</td><td>${q ? `<span class="ok">✓ ${q}</span>` : '<span class="warn">ontbreekt</span>'}</td></tr>`; }).join('')}</table>
+        <p class="muted" style="font-size:12px">Scout: ratings van renners van andere ploegen zie je nu met een marge van ±${scoutWidth(staffQ(s, 'scout'))}.</p></div>
+      <div class="card c5"><h3>Delegeren</h3><form method="post" action="/spel/delegeren">${DELEG.map(([k, l, help]) => { const m = delegationMode(s.db, k);
+          return `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center"><b>${l}</b><select name="${k}">${['zelf', 'voorstel', 'automatisch'].map(o => `<option${o === m ? ' selected' : ''}>${o}</option>`).join('')}</select></div><div class="muted" style="font-size:12px">${help}</div></div>`; }).join('')}
+        <p class="muted" style="font-size:12px">Rennerscontracten, staf zoeken en uitnodigingen beantwoorden doe je altijd zelf.</p><button>Opslaan</button></form>
+        <h3 style="margin-top:20px">Trainingskamp</h3><form method="post" action="/spel/kamp"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <select name="place">${CAMP_PLACES.map(([p, cost]) => `<option value="${esc(p)}">${esc(p)} (± ${eur(cost)} p.p./dag)</option>`).join('')}</select><input type="date" name="start" value="${addDays(s.date, 7)}" min="${addDays(s.date, 3)}" max="2027-12-20"></div>
+          <div style="max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:8px">${myRiders.map(r => `<label style="display:block"><input type="checkbox" name="r" value="${r.id}"> ${esc(r.name)} <span class="muted">${r.avg}</span></label>`).join('')}</div>
+          <button>Boek 10 dagen</button></form>
+        <p class="muted" style="font-size:12px">Renners op kamp zijn niet beschikbaar voor koersen. Na afloop: betere vorm (hoogte werkt het best, een goede trainer versterkt het effect).</p>
+        ${camps.length ? `<table>${camps.map(k => `<tr><td>${esc(k.place)}</td><td>${nlDate(k.start)} – ${nlDate(k.end)}</td><td class="num">${JSON.parse(k.riders).length} renners</td><td class="muted">${k.done ? 'afgerond' : 'gepland'}</td></tr>`).join('')}</table>` : ''}</div>
+      <div class="card c12"><h3>Stafmarkt <span><a href="/spel/staf">alle</a>${roles.map(r => ` · <a href="/spel/staf?rol=${r}"${r === rol ? ' style="color:var(--gold)"' : ''}>${ROLE_NL[r]}</a>`).join('')}</span></h3>
+        <table><tr><th>Naam</th><th>Rol</th><th class="num">Kwal.</th><th>Specialisatie</th><th class="num">Lft</th><th class="num">Salaris/jaar</th><th></th></tr>
+        ${market.map(x => `<tr><td>${flag(x.nation)} ${esc(x.name)}</td><td>${ROLE_NL[x.role as Role]}</td>${qcell(x.quality)}<td class="muted">${esc(x.spec)}</td><td class="num">${x.age}</td><td class="num">${eur(x.salary)}</td>
+          <td>${x.min_level > rep ? '<span class="muted">wil (nog) niet naar een Continental-ploeg als de jouwe</span>' : `<form method="post" action="/spel/staf/aannemen/${x.id}"><button>Aannemen</button></form>`}</td></tr>`).join('')}</table></div>
+    </div>`, c.req.query('m') ?? ''));
+  });
+  app.post('/spel/staf/aannemen/:id', c => { const s = need(c); if (!s) return c.redirect('/spel'); const err = hireStaff(s, +c.req.param('id')); return c.redirect('/spel/staf?m=' + encodeURIComponent(err ? `Niet gelukt: ${err}` : 'Aangenomen.')); });
+  app.post('/spel/staf/ontslaan/:id', c => { const s = need(c); if (!s) return c.redirect('/spel'); const err = fireStaff(s, +c.req.param('id')); return c.redirect('/spel/staf?m=' + encodeURIComponent(err ? `Niet gelukt: ${err}` : 'Ontslagen.')); });
+  app.post('/spel/delegeren', async c => {
+    const s = need(c); if (!s) return c.redirect('/spel');
+    const f = await c.req.parseBody();
+    for (const [k] of DELEG) if (['zelf', 'voorstel', 'automatisch'].includes(String(f[k]))) s.db.prepare('INSERT OR REPLACE INTO delegation (task, mode) VALUES (?, ?)').run(k, String(f[k]));
+    return c.redirect('/spel/staf?m=' + encodeURIComponent('Delegatie opgeslagen.'));
+  });
+  app.post('/spel/kamp', async c => {
+    const s = need(c); if (!s) return c.redirect('/spel');
+    const f = await c.req.parseBody({ all: true });
+    const ids = ([] as any[]).concat(f.r ?? []).map(Number);
+    const err = bookCamp(s, String(f.place), String(f.start), ids);
+    return c.redirect('/spel/staf?m=' + encodeURIComponent(err ? `Niet gelukt: ${err}` : 'Trainingskamp geboekt.'));
+  });
+}
+
+export { BRANDS };
