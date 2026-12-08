@@ -209,7 +209,7 @@ export class Season {
   }
 
   // --------------------------------------------------------------- selectie
-  selectRiders(spec: RaceSpec, teamId: string, n: number) {
+  selectRiders(spec: RaceSpec, teamId: string, n: number, R: Rng = this.R) {
     const race = spec.race; const imp = importance(race.class, race.id);
     const t = this.teams.get(teamId)!;
     const progress = Math.max(0.1, daysBetween(SEASON_START, race.start_date) / 300);
@@ -223,7 +223,7 @@ export class Season {
       const peak = s.peaks.find(p => p.race === race.id);
       if (peak) sc += 6;
       else if (s.peaks.some(p => { const d = daysBetween(race.start_date, p.date); return d > 7 && d < 35; })) sc += imp >= 5 ? 1.5 : 0.5;
-      const hasProgram = s.program.length > 0;
+      const hasProgram = s.program.length > 0 && !(this.manual && teamId === this.focus);   // bij jouw ploeg bepaal jij het programma
       if (hasProgram) { if (!s.program.includes(race.id)) return { id, sc: -500 }; sc += 8; }   // kopmannen volgen hun programma
       else if (s.leader && imp <= 3 && !peak) sc -= 3;
       const ratio = s.race_days / (s.target_days * progress);
@@ -232,7 +232,7 @@ export class Season {
       if (ratio > 1.0 && strict) sc -= 6 * (ratio - 1); else if (ratio < 0.7) sc += 1;
       sc -= 5 * s.fatigue;
       if (race.country && this.riders.get(id)!.nation === race.country) sc += 0.6;
-      return { id, sc: sc + this.R.normal(0, 0.7) };
+      return { id, sc: sc + R.normal(0, 0.7) };
     }).sort((a, b) => b.sc - a.sc);
     // eerst frisse renners; reserves alleen om tot 4 te komen; kopmannen buiten programma nooit
     let picked = scored.filter(x => x.sc > -50).slice(0, n).map(x => x.id);
@@ -352,7 +352,7 @@ export class Season {
     if (!rr.oneDay) {
       const insC = this.db.prepare('INSERT INTO classifications (race_id, kind, rank, rider_id, value) VALUES (?, ?, ?, ?, ?)');
       for (const [kind, rows] of [['gc', rr.gc], ['points', rr.points], ['kom', rr.kom], ['youth', rr.youth]] as const)
-        rows.slice(0, 50).forEach((r, k) => insC.run(race.id, kind, k + 1, r.riderId, r.value));
+        rows.forEach((r, k) => insC.run(race.id, kind, k + 1, r.riderId, r.value));
     }
     const insU = this.db.prepare('INSERT INTO uci_points (rider_id, team_id, race_id, date, points) VALUES (?, ?, ?, ?, ?)');
     for (const [id, pts] of rr.uci) insU.run(id, riders.get(id)!.teamId, race.id, race.end_date, pts);

@@ -1,13 +1,16 @@
 // Rankings en seizoensoverzicht (alleen SQL op de spelstand)
 import type { DatabaseSync } from 'node:sqlite';
 
-export function riderRanking(db: DatabaseSync, opts: { nation?: string; u23?: boolean; limit?: number } = {}) {
+/** Rennersranking; met `team` alleen de renners van die ploeg, maar met hun plaats in de volledige ranking */
+export function riderRanking(db: DatabaseSync, opts: { nation?: string; u23?: boolean; limit?: number; team?: string } = {}) {
   const where: string[] = []; const p: any[] = [];
   if (opts.nation) { where.push('r.nation = ?'); p.push(opts.nation); }
   if (opts.u23) where.push("r.birthdate >= '2004-01-01'");
-  return db.prepare(`SELECT r.id, r.full_name, r.nation, r.team_id, t.name team_name, sum(u.points) points, count(DISTINCT u.race_id) races
+  const rows = db.prepare(`SELECT r.id, r.full_name, r.nation, r.team_id, t.name team_name, sum(u.points) points, count(DISTINCT u.race_id) races
     FROM uci_points u JOIN riders r ON r.id = u.rider_id LEFT JOIN teams t ON t.id = r.team_id
-    ${where.length ? 'WHERE ' + where.join(' AND ') : ''} GROUP BY r.id ORDER BY points DESC LIMIT ${opts.limit ?? 50}`).all(...p) as any[];
+    ${where.length ? 'WHERE ' + where.join(' AND ') : ''} GROUP BY r.id ORDER BY points DESC`).all(...p) as any[];
+  rows.forEach((r, i) => r.rank = i + 1);
+  return (opts.team ? rows.filter(r => r.team_id === opts.team) : rows).slice(0, opts.limit ?? 50);
 }
 
 export function teamRanking(db: DatabaseSync, cls?: string, limit = 50) {

@@ -31,8 +31,24 @@ form.f{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}input,select{backg
 button{background:var(--acc);border:0;color:#04202b;font-weight:600;padding:7px 14px;border-radius:8px;cursor:pointer}.pager a{color:var(--acc);margin-right:12px}
 .muted{color:var(--mut)}.sub a,.card a,p a,.report a{color:var(--acc)}.cols>div{min-width:0}.btn{display:inline-block;background:var(--acc);color:#04202b;font-weight:600;padding:7px 14px;border-radius:8px;text-decoration:none;margin-right:8px}
 .btn.alt{background:transparent;color:var(--acc);border:1px solid var(--acc)}.report p{margin:0 0 8px;max-width:820px}.report{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:14px;align-self:start}
+tr:hover td{background:#14262c}#hc{display:none;position:fixed;z-index:50;max-width:340px;background:#0b1a1f;border:1px solid #6b5a2a;border-radius:10px;padding:10px 12px;box-shadow:0 8px 30px #000a;font-size:13px;pointer-events:none}
+#hc b{color:var(--gold)}#hc .m{color:var(--mut);font-size:12px}#hc table{border:0;margin-top:6px;background:transparent}#hc td{padding:2px 6px;border:0}
 .cols{display:grid;grid-template-columns:2fr 1fr;gap:16px}.mine td{background:#1b2a14}.scroll{overflow-x:auto;border-radius:12px}main{max-width:1400px}</style></head><body>
 <header><b>Cy<span>manager</span></b><a href="/">Overzicht</a><a href="/ploegen">Ploegen</a><a href="/renners">Renners</a><a href="/kalender">Kalender</a><a href="/ijking">IJking</a><a href="/spel" style="color:var(--gold)">Seizoen ▸</a></header>
-<main>${body}</main></body></html>`;
+<main>${body}</main><div id="hc"></div><script>
+(()=>{const T={'Gem':'Gemiddelde rating (0–99)','Vorm':'Vorm vandaag; 100 = normaal, hoger = beter','Verm.':'Vermoeidheid; boven 85% kan een renner niet starten','Dagen':'Koersdagen gereden / streefaantal dit seizoen',
+'Geschikt':'Hoe goed de renner bij dit parcours past (0–99)','Lft':'Leeftijd','Zeges':'Overwinningen dit seizoen','UCI':'UCI-punten dit seizoen','Kwal.':'Kwaliteit van het staflid (1–99)','Klasse':'UCI-klasse: 1.=eendags, 2.=rittenkoers; UWT > Pro > 1 > 2',
+'Vlak':'Rating vlakke wegen','Kassei':'Rating kasseien','Heuvel':'Rating heuvels','Berg':'Rating bergen','Sprint':'Rating sprint','Lead-out':'Rating lead-out (sprinter afzetten)','Tijdrit':'Rating lange tijdrit','Korte TT':'Rating korte tijdrit',
+'Proloog':'Rating proloog','Klassement':'Rating klassementsrenner (meerdaagse)','Eendags':'Rating eendagskoersen','Potentie':'Hoe goed de renner nog kan worden','Kopman':'De ploeg rijdt voor deze renner','Sprinter':'Deze renner krijgt een sprinttrein',
+'Status':'Blessure, rust of beschikbaarheid','Punten':'UCI-punten','Kwaliteit':'1–5 sterren','Geld/jaar':'Sponsorgeld per jaar','Materiaal/jaar':'Waarde van het geleverde materiaal per jaar','Salaris':'Salaris per jaar','Salaris/jaar':'Salaris per jaar','Contract':'Laatste seizoen van het contract','T/m':'Laatste seizoen van het contract'};
+document.querySelectorAll('th').forEach(th=>{const k=th.textContent.trim();if(!th.title&&T[k])th.title=T[k];});
+const hc=document.getElementById('hc'),cache={};let cur=null,tm=null;
+function place(e){const x=Math.min(e.clientX+16,innerWidth-hc.offsetWidth-10),y=Math.min(e.clientY+16,innerHeight-hc.offsetHeight-10);hc.style.left=x+'px';hc.style.top=y+'px';}
+document.addEventListener('mouseover',e=>{const a=e.target.closest&&e.target.closest('a[href^="/spel/renner/"],a[href^="/spel/koers/"],a[href^="/spel/ploeg/"]');if(!a||a===cur)return;cur=a;
+ const u='/spel/api/hover?u='+encodeURIComponent(a.getAttribute('href').split('?')[0]);clearTimeout(tm);
+ tm=setTimeout(async()=>{if(!cache[u]){try{cache[u]=await (await fetch(u)).text();}catch(_){return;}}if(cur!==a||!cache[u])return;hc.innerHTML=cache[u];hc.style.display='block';place(e);},180);});
+document.addEventListener('mousemove',e=>{if(hc.style.display==='block')place(e);});
+document.addEventListener('mouseout',e=>{if(cur&&!cur.contains(e.relatedTarget)){cur=null;clearTimeout(tm);hc.style.display='none';}});})();
+</script></body></html>`;
 }
 
