@@ -26,6 +26,20 @@ Zie het ontwerpdocument in het Claude-project (`ontwerp/cymanager-ontwerpdocumen
   - `world.ts`, `fit.ts` – vaste wereldgegevens en geschiktheid renner/koers
 - `src/server/` – databrowser (`index.ts`), spelpagina's (`game.ts`, `economy-pages.ts`), gedeelde opmaak (`ui.ts`)
 
+## Draaien met Docker
+
+Nodig: Docker Desktop (Windows/Mac) of Docker op Linux.
+
+```
+docker compose up -d --build
+```
+
+Open daarna http://localhost:3000/spel. Je spel staat in de map `saves/` naast het project (blijft bewaard als de container opnieuw wordt gebouwd).
+
+- stoppen: `docker compose down`
+- bijwerken: `git pull` en dan opnieuw `docker compose up -d --build`
+- andere poort: in `docker-compose.yml` `"3000:3000"` veranderen in bv. `"8080:3000"`
+
 ## Gebruik
 
 Vereist Node 22+.

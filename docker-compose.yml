@@ -1,0 +1,10 @@
+services:
+  cymanager:
+    build: .
+    image: cymanager
+    container_name: cymanager
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./saves:/app/saves
+    restart: unless-stopped
