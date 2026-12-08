@@ -200,3 +200,18 @@ CREATE TABLE IF NOT EXISTS camps (
   cost     INTEGER NOT NULL,
   done     INTEGER NOT NULL DEFAULT 0
 );
+
+-- ===== v0.6: scouting, shortlist =====
+CREATE TABLE IF NOT EXISTS scout_tasks (
+  id      INTEGER PRIMARY KEY,
+  kind    TEXT NOT NULL,      -- renner | groep
+  target  TEXT NOT NULL,      -- rider id, of JSON-filter voor een groep
+  label   TEXT NOT NULL,
+  staff_id INTEGER,
+  start   TEXT NOT NULL,
+  end     TEXT NOT NULL,
+  status  TEXT NOT NULL DEFAULT 'bezig',   -- bezig | klaar
+  result  TEXT                 -- JSON: lijst rider ids
+);
+CREATE TABLE IF NOT EXISTS scout_known (rider_id INTEGER PRIMARY KEY, date TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS shortlist (rider_id INTEGER PRIMARY KEY, added TEXT NOT NULL, note TEXT);

@@ -23,8 +23,9 @@ Zie het ontwerpdocument in het Claude-project (`ontwerp/cymanager-ontwerpdocumen
   - `rankings.ts` – UCI-ranking (renners, ploegen, Italië, U23) en seizoensrapport
   - `manager.ts` – speler: aanbiedingen en begroting, doelen, uitnodigingen, aanmelden, voorgesteld programma, selectie en tactiek
   - `economy.ts` – financiën (grootboek, maandposten, kosten/opbrengsten per koers volgens de UCI-prijzenschaal 2026), sponsors met echte materiaalmerken en hun effect, staf en stafmarkt, delegeren, trainingskampen, scout-bereiken
+  - `scouting.ts` – scoutopdrachten (per renner en per groep), shortlist, geschatte salarissen, vrije renners contracteren (max. 16 renners)
   - `world.ts`, `fit.ts` – vaste wereldgegevens en geschiktheid renner/koers
-- `src/server/` – databrowser (`index.ts`), spelpagina's (`game.ts`, `economy-pages.ts`), gedeelde opmaak (`ui.ts`)
+- `src/server/` – databrowser (`index.ts`), spelpagina's (`game.ts`, `economy-pages.ts`, `scout-pages.ts`), gedeelde opmaak (`ui.ts`)
 
 ## Draaien met Docker
 

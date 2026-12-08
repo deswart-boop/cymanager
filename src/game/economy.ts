@@ -344,9 +344,18 @@ import { suggestProgram, apply } from './manager.ts';
 export function scoutView(s: Season, riderId: number, key: string, value: number): { lo: number; hi: number; exact: boolean } {
   const r = s.riders.get(riderId);
   if (!s.manual || (r && r.teamId === s.focus)) return { lo: Math.round(value), hi: Math.round(value), exact: true };
-  const w = scoutWidth(staffQ(s, 'scout'));
+  const known = isScouted(s, riderId);
+  if (known && key !== 'potential') return { lo: Math.round(value), hi: Math.round(value), exact: true };
+  const w = known ? 2 : scoutWidth(staffQ(s, 'scout'));
   const R = rng(hashSeed(`${s.seed}-scout-${riderId}-${key}`));
   const off = Math.round(R.range(-w, w));         // vaste verschuiving per renner/rating
   const lo = Math.max(1, Math.round(value) - w + Math.max(0, off)), hi = Math.min(99, Math.round(value) + w + Math.min(0, off));
   return { lo, hi, exact: false };
 }
+
+/** Is deze renner door een scoutopdracht volledig in kaart gebracht? */
+export function isScouted(s: Season, riderId: number) {
+  const c = ((s as any)._known ??= new Set((s.db.prepare('SELECT rider_id FROM scout_known').all() as any[]).map(r => r.rider_id))) as Set<number>;
+  return c.has(riderId);
+}
+export const clearScoutCache = (s: Season) => { (s as any)._known = null; };

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 /**
  * Seizoenslus: dag voor dag doorspelen.
  * - 21 dagen voor een koers: deelnemende ploegen (UCI-regels, uitnodigingen)
@@ -15,6 +17,7 @@ import { continentOf, fieldSize, importance, countryName } from './world.ts';
 import { savePath, SEASON_START } from './setup.ts';
 import { offerInvitations, eligibleFor, needsInvite, getPlan, SELECT_LEAD } from './manager.ts';
 import type { Tactic } from '../sim/types.ts';
+import { scoutDaily } from './scouting.ts';
 import { materialOf, applyMaterial, mechFactorOf, recoveryFactorOf, staffQ, dsBonusOf, raceFinances, monthlyFinances, maybeSponsorOffer, expireOffers, campsDaily, delegationMode, autoProgram } from './economy.ts';
 
 interface State { form_base: number; fatigue: number; injury_until: string | null; injury: string | null; race_days: number; target_days: number;
@@ -45,6 +48,7 @@ export class Season {
 
   constructor(public name: string) {
     this.db = new DatabaseSync(savePath(name));
+    this.db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));   // nieuwe tabellen ook in oudere saves
     const g = Object.fromEntries((this.db.prepare('SELECT key, value FROM game').all() as any[]).map(r => [r.key, r.value]));
     this.date = g.date ?? SEASON_START; this.seed = +g.seed; this.focus = g.focus_team ?? null;
     this.manual = g.control === 'speler' && !!this.focus; this.phase = g.phase ?? 'spel';
@@ -443,7 +447,7 @@ export class Season {
       }
       if (this.manual) {
         if (d.slice(8) === '01') { monthlyFinances(this, d); if (delegationMode(this.db, 'programma') === 'automatisch') autoProgram(this); }
-        expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d);
+        expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d); scoutDaily(this, d);
       }
       this.daily(d);
       this.date = addDays(d, 1);
