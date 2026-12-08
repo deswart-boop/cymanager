@@ -109,7 +109,16 @@ function simulateRoad(spec: StageSpec, riders: SimRider[], opts: StageOptions, R
   // Dagsterkte voor de selectie (kleinere koersen: meer spreiding)
   const noiseMul = /\.2$/.test(opts.raceClass) ? p.smallRaceNoise : /\.1$/.test(opts.raceClass) ? 1 + (p.smallRaceNoise - 1) * 0.6 : 1;
   const sel = new Map<number, number>();
-  for (const r of riders) sel.set(r.id, eff(terrainStrength(r, spec, opts.oneDay, p), r) + R.normal(0, p.sigmaDay * noiseMul) + (opts.leaders?.has(r.id) ? 1.2 : 0));
+  // kopmannen: opgegeven, anders per ploeg de sterkste op dit terrein
+  const teamSize = new Map<string, number>();
+  for (const r of riders) teamSize.set(r.teamId, (teamSize.get(r.teamId) ?? 0) + 1);
+  const leaders = opts.leaders?.size ? opts.leaders : (() => { const best = new Map<string, SimRider>();
+    for (const r of riders) { const b = best.get(r.teamId); if (!b || terrainStrength(r, spec, opts.oneDay, p) > terrainStrength(b, spec, opts.oneDay, p)) best.set(r.teamId, r); }
+    return new Set([...best.values()].map(r => r.id)); })();
+  /** Steun van de ploeg onderweg (positie, wind, bidons, tempo): groeit met het aantal knechten, max. bij 5 */
+  const org = 1;   // (getest: kleiner ploegwerk in .1/.2-koersen gaf geen betere ijking)
+  const dayHelp = (r: SimRider) => leaders.has(r.id) ? (p.helpBase + p.helpPerRider * Math.min(5, (teamSize.get(r.teamId) ?? 1) - 1)) * org : 0;
+  for (const r of riders) sel.set(r.id, eff(terrainStrength(r, spec, opts.oneDay, p), r) + R.normal(0, p.sigmaDay * noiseMul) + dayHelp(r));
 
   // Favorieten (zonder ruis), per ploeg de beste = kopman
   const expected = riders.map(r => ({ r, f: 0.5 * terrainStrength(r, spec, opts.oneDay, p) + 0.5 * finishStrength(r, kind, spec, opts.oneDay) }))
@@ -189,8 +198,13 @@ function simulateRoad(spec: StageSpec, riders: SimRider[], opts: StageOptions, R
     if (opts.oneDay && /UWT|Pro/.test(opts.raceClass)) ps *= 0.6;
     if (!opts.oneDay && opts.stageIndex != null && opts.stageCount) ps += 0.08 * (opts.stageIndex / opts.stageCount) * (prof >= 3 ? 1 : 0.3);
     if (kind === 'sprint' && alive.some(r => r.r.sprint > 80 && tac(r) !== 'vlucht')) ps *= 0.6;
-    const sprintTeams = new Set(alive.filter(r => tac(r) === 'sprint').map(r => r.teamId)).size;
-    if (sprintTeams) ps *= Math.pow(0.8, sprintTeams);   // ploegen die voor de sprint rijden, helpen jagen
+    // jagen: hoeveel (vlakke) kracht hebben de ploegen die voor de sprint rijden nog in het peloton?
+    let chase = 0;
+    for (const team of new Set(alive.filter(r => tac(r) === 'sprint').map(r => r.teamId))) {
+      const men = alive.filter(r => r.teamId === team && !breakIds.has(r.id));
+      chase += Math.min(1.5, men.reduce((a, r) => a + r.r.flat / 75, 0) / 4);   // ±4 goede rouleurs = één volwaardige jagende ploeg
+    }
+    if (chase) ps *= Math.pow(0.8, chase);
     const bestBreak = Math.max(...breakAlive.map(S)), bestFav = Math.max(...alive.filter(r => favIds.has(r.id)).map(S), 0);
     if (bestBreak > bestFav - 4) ps *= 0.5;           // gevaarlijke vlucht: er wordt hard gejaagd
     if (breakAlive.length >= 8) ps *= 1.25;
@@ -225,12 +239,21 @@ function simulateRoad(spec: StageSpec, riders: SimRider[], opts: StageOptions, R
 
   const finale = (group: SimRider[], fk: FinishKind, baseGap: number, label: 'break' | 'main') => {
     const F = new Map<number, number>();
-    const bestLeadout = new Map<string, number>();
-    if (fk === 'sprint') for (const r of group) bestLeadout.set(r.teamId, Math.max(bestLeadout.get(r.teamId) ?? 0, r.r.leadout));
+    const mates = new Map<string, SimRider[]>();
+    for (const r of group) (mates.get(r.teamId) ?? mates.set(r.teamId, []).get(r.teamId)!).push(r);
+    // per ploeg één sprinter: de snelste in de groep; de rest kan hem afzetten
+    const sprinterOf = new Map<string, number>();
+    if (fk === 'sprint') for (const [t, ms] of mates) sprinterOf.set(t, ms.reduce((a, b) => finishStrength(b, fk, spec, opts.oneDay) > finishStrength(a, fk, spec, opts.oneDay) ? b : a).id);
     for (const r of group) {
       let v = eff(finishStrength(r, fk, spec, opts.oneDay), r) + R.normal(0, p.sigmaFinish * noiseMul);
-      if (fk === 'sprint') v += Math.max(0, (bestLeadout.get(r.teamId) ?? 0) - 50) * p.leadoutBonus * (tac(r) === 'sprint' ? 1.5 : 1);
-      if (opts.leaders?.has(r.id)) v += 0.8;
+      const helpers = (mates.get(r.teamId) ?? []).filter(x => x.id !== r.id);
+      if (fk === 'sprint' && sprinterOf.get(r.teamId) === r.id) {
+        const lo = helpers.map(x => x.r.leadout).sort((a, b) => b - a);
+        const train = Math.max(0, (lo[0] ?? 0) - 50) + 0.35 * Math.max(0, (lo[1] ?? 0) - 50) + 0.15 * Math.max(0, (lo[2] ?? 0) - 50);
+        v += train * p.leadoutBonus * (tac(r) === 'sprint' ? 1.4 : 1) * org;
+        if (!helpers.length) v += R.normal(-p.aloneSprintPenalty, 2.5);   // alleen: slecht gepositioneerd of ingesloten, soms juist goed gesprongen
+      }
+      if (leaders.has(r.id)) v += (p.finaleHelpBase + p.finaleHelpPerRider * Math.min(3, helpers.length)) * org;
       if (tac(r) === 'aanvallen') v += R.range(-2, 2.5);
       F.set(r.id, v);
     }

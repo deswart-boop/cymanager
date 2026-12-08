@@ -249,6 +249,17 @@ export class Season {
       if (best && bs && !picked.includes(best) && sprintFit(this.riders.get(best)!) > 60 && !(bs.program.length && !bs.program.includes(race.id))
         && bs.race_days < bs.target_days * progress * 1.25) picked[picked.length - 1] = best;
     }
+    // sprinter mee? Dan ook iemand om hem af te zetten (als die beschikbaar en fris is)
+    if (spec.flatStages >= Math.max(1, spec.stages.length * 0.3) && picked.length >= 4) {
+      const spr = picked.find(id => sprintFit(this.riders.get(id)!) > 60);
+      const hasLO = picked.some(id => id !== spr && this.riders.get(id)!.r.leadout >= 62);
+      if (spr && !hasLO) {
+        const lo = scored.filter(x => x.sc > -50 && !picked.includes(x.id) && this.riders.get(x.id)!.r.leadout >= 62)
+          .sort((a, b) => this.riders.get(b.id)!.r.leadout - this.riders.get(a.id)!.r.leadout)[0];
+        const weakest = [...picked].reverse().find(id => id !== spr && !this.state.get(id)!.leader && !this.state.get(id)!.peaks.some(p => p.race === race.id));
+        if (lo && weakest) picked[picked.indexOf(weakest)] = lo.id;
+      }
+    }
     return picked;
   }
 

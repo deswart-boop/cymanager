@@ -379,8 +379,19 @@ export function registerGame(app: Hono) {
       <td class="num">${Math.round(st.fatigue * 100)}%</td><td class="num">${st.race_days}/${st.target_days}</td>
       <td><input type="radio" name="kopman" value="${r.id}" ${plan?.kopman_id === r.id ? 'checked' : ''} ${avail ? '' : 'disabled'}></td><td><input type="radio" name="sprinter" value="${r.id}" ${plan?.sprinter_id === r.id ? 'checked' : ''} ${avail ? '' : 'disabled'}></td>
       <td class="muted">${st.injury_until && st.injury_until > race.start_date ? '🚑 ' + esc(st.injury) : !avail ? (st.fatigue >= 0.85 ? 'uitgeput' : 'in koers / rust') : ''}</td></tr>`).join('')}</table>
+    <div id="warn" class="card" style="margin-top:12px;display:none"></div>
+    <script>(()=>{const D=${JSON.stringify(Object.fromEntries(rows.map(x => [x.r.id, { n: x.r.name, sp: Math.round(x.r.r.sprint), lo: Math.round(x.r.r.leadout), mo: Math.round(Math.max(x.r.r.mountain, x.r.r.hill)), fl: Math.round(x.r.r.flat) }])))};
+      const flat=${spec.flatStages >= Math.max(1, spec.stages.length * 0.3)}, climb=${spec.stages.some(st => st.kind === 'road' && st.profile >= 4)}, need=${n};
+      const f=document.currentScript.closest('form');function upd(){const ids=[...f.querySelectorAll('input[name=r]:checked')].map(i=>+i.value);const km=f.querySelector('input[name=kopman]:checked'),sp=f.querySelector('input[name=sprinter]:checked');
+        const w=[];const sprinter=sp?+sp.value:ids.filter(i=>D[i].sp>=70).sort((a,b)=>D[b].sp-D[a].sp)[0];
+        if(ids.length<need)w.push('Je neemt '+ids.length+' van de '+need+' renners mee: minder steun voor je kopman en minder kracht om een vlucht terug te halen.');
+        if(flat&&sprinter&&ids.includes(sprinter)&&!ids.some(i=>i!==sprinter&&D[i].lo>=62))w.push(D[sprinter].n+' heeft geen lead-out mee (niemand met lead-out 62+): in de sprint zit hij vaak slecht.');
+        if(climb&&km&&ids.includes(+km.value)&&ids.filter(i=>i!==+km.value&&D[i].mo>=55).length<2)w.push('Kopman '+D[+km.value].n+' heeft weinig klimmers mee (minder dan 2 met berg/heuvel 55+).');
+        if(flat&&ids.filter(i=>D[i].fl>=55).length<2)w.push('Weinig rouleurs (vlak 55+) om het tempo te maken of de vlucht te controleren.');
+        const el=document.getElementById('warn');el.style.display=w.length?'block':'none';el.innerHTML='<h3>Let op</h3><ul class="list">'+w.map(x=>'<li>⚠️ '+x+'</li>').join('')+'</ul>';}
+      f.addEventListener('change',upd);upd();})();</script>
     <h2>Tactiek</h2><select name="tactiek">${Object.entries(TACTICS).map(([k, v]) => `<option value="${k}" ${plan?.tactic === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-    <p class="muted">Vooraf aangevinkt is het voorstel van je ploegleider (✓): geschiktheid, maar ook vorm, vermoeidheid, het aantal koersdagen en doelkoersen (🎯). Renners boven 85% vermoeidheid kunnen niet starten. Geschikt: hoe goed de renner bij dit parcours past (0–99). Vorm 100 = normaal. Een kopman krijgt hulp van de ploeg; "Mee in de vlucht" levert exposure voor sponsors op.</p>
+    <p class="muted">Vooraf aangevinkt is het voorstel van je ploegleider (✓): geschiktheid, maar ook vorm, vermoeidheid, het aantal koersdagen en doelkoersen (🎯). Renners boven 85% vermoeidheid kunnen niet starten. Geschikt: hoe goed de renner bij dit parcours past (0–99). Vorm 100 = normaal. Een kopman krijgt hulp van de ploeg: hoe meer knechten mee (en hoe langer ze bij hem blijven), hoe meer dat oplevert. Een sprinter heeft een lead-out nodig; alleen zit hij vaak slecht. "Mee in de vlucht" levert exposure voor sponsors op.</p>
     <p><button class="cta" ${done ? 'disabled' : ''}>Opslaan</button> <a class="btn alt" href="/spel">Terug</a></p></form>`, c.req.query('m') ?? ''));
   });
   app.post('/spel/selectie/:id', async c => {
