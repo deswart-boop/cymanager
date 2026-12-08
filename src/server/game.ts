@@ -56,7 +56,11 @@ const CSS = `<style>
 .app{display:grid;grid-template-columns:190px 1fr;gap:26px;align-items:start}.mainc{min-width:0}
 .side{position:sticky;top:76px;display:flex;flex-direction:column;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
 .side .today{color:var(--gold);font-weight:700;font-size:15px;padding:6px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:6px}
-.side a{color:var(--txt);text-decoration:none;padding:7px 10px;border-radius:8px}.side a:hover{background:#1d3138;color:var(--gold)}
+.side a,.side .tog{color:var(--txt);text-decoration:none;padding:7px 10px;border-radius:8px;display:flex;gap:8px;align-items:center;white-space:nowrap}.side a:hover,.side .tog:hover{background:#1d3138;color:var(--gold)}
+.side .ico{width:20px;text-align:center;flex:none}.side .tog{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0 0 8px 8px;margin-top:6px;padding-top:10px;font:inherit;font-weight:400;color:var(--mut);cursor:pointer}
+.side .today .short{display:none}.app{transition:grid-template-columns .15s}
+.app.collapsed{grid-template-columns:58px 1fr}.app.collapsed .lbl{display:none}.app.collapsed .side{padding:10px 6px}.app.collapsed .side a,.app.collapsed .side .tog{justify-content:center;padding:8px 0}
+.app.collapsed .side .tog .ico{transform:scaleX(-1)}.app.collapsed .side a.new .ico{position:relative}.app.collapsed .side a.new .ico::after{content:'';position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:var(--gold)}.app.collapsed .side .today{padding:4px 0 8px;text-align:center;font-size:11px}.app.collapsed .side .today .short{display:inline;width:auto}
 @media(max-width:900px){.app{grid-template-columns:1fr}.side{position:static;flex-direction:row;flex-wrap:wrap}}
 .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid var(--line)}.pill.start{background:#9be37a;color:#0b2a12;border-color:#9be37a}
 .pill.req{border-color:#f2c14e;color:#f2c14e}.pill.inv{background:#f2c14e;color:#2a2410;border-color:#f2c14e}.pill.done{color:#9be37a;border-color:#2f5a2a}.pill.no{color:var(--mut)}
@@ -85,10 +89,12 @@ export function registerGame(app: Hono) {
     ['/spel/sponsors', '🤝 Sponsors', 'Huidige sponsors en nieuwe aanbiedingen', true], ['/spel/staf', '👥 Staf', 'Staf, stafmarkt, delegeren en trainingskampen', true],
     ['/spel/rapport', '📊 Seizoen', 'Seizoensoverzicht van de hele wielerwereld', false],
   ];
-  const gpage = (title: string, s: Season, body: string, flash = '') => page(title, `${CSS}<div class="app"><aside class="side">
-    <div class="today" title="Huidige speldatum">📅 ${nlDate(s.date)} ${s.date.slice(0, 4)}</div>
+  const gpage = (title: string, s: Season, body: string, flash = '') => page(title, `${CSS}<div class="app"><script>try{if(localStorage.getItem('cym-menu')==='1')document.currentScript.parentNode.classList.add('collapsed')}catch(e){}</script><aside class="side">
+    <div class="today" title="Huidige speldatum"><span class="lbl">📅 ${nlDate(s.date)} ${s.date.slice(0, 4)}</span><span class="ico short">${nlDate(s.date)}</span></div>
     ${NAV.filter(n => !n[3] || s.manual).filter(n => n[0] !== '@ploeg' || s.focus).map(([href, label, tip]) => { const h = href === '@ploeg' ? `/spel/ploeg/${esc(s.focus!)}` : href;
-      return `<a href="${h}" title="${esc(tip)}">${label}${href === '/spel/postvak' ? unread(s) : ''}</a>`; }).join('')}
+      const [ico, ...txt] = label.split(' ');
+      return `<a href="${h}" title="${esc(txt.join(' '))}: ${esc(tip)}"${href === '/spel/postvak' && unread(s) ? ' class="new"' : ''}><span class="ico">${ico}</span><span class="lbl">${txt.join(' ')}${href === '/spel/postvak' ? unread(s) : ''}</span></a>`; }).join('')}
+    <button type="button" class="tog" title="Menu in- of uitklappen" onclick="var a=this.closest('.app');a.classList.toggle('collapsed');try{localStorage.setItem('cym-menu',a.classList.contains('collapsed')?'1':'0')}catch(e){}"><span class="ico">⇤</span><span class="lbl">Inklappen</span></button>
     </aside><section class="mainc">${flash ? `<div class="act"><span class="t">${esc(flash)}</span></div>` : ''}${body}</section></div>`);
   const contract = (s: Season) => { const r = s.db.prepare("SELECT value FROM game WHERE key = 'contract'").get() as any; return r ? JSON.parse(r.value) : null; };
   const gameKey = (s: Season, k: string) => (s.db.prepare('SELECT value FROM game WHERE key = ?').get(k) as any)?.value;
