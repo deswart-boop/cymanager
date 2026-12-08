@@ -1,3 +1,4 @@
+import { fixOneDayTimeTrials } from './fixes.ts';
 /**
  * Bouwt data/cymanager.db uit de ruwe bestanden in data/raw/:
  *   - cymanager-co-riders.json  (CyclingOracle-ratings)
@@ -182,6 +183,7 @@ const tx = () => {
 };
 db.exec('BEGIN');
 tx();
+console.log(`Tijdritten gecorrigeerd: ${fixOneDayTimeTrials(db)}`);
 db.exec('COMMIT');
 db.close();
 

@@ -1,3 +1,4 @@
+import { fixOneDayTimeTrials } from '../import/fixes.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 /**
@@ -49,6 +50,7 @@ export class Season {
   constructor(public name: string) {
     this.db = new DatabaseSync(savePath(name));
     this.db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));   // nieuwe tabellen ook in oudere saves
+    fixOneDayTimeTrials(this.db);
     const g = Object.fromEntries((this.db.prepare('SELECT key, value FROM game').all() as any[]).map(r => [r.key, r.value]));
     this.date = g.date ?? SEASON_START; this.seed = +g.seed; this.focus = g.focus_team ?? null;
     this.manual = g.control === 'speler' && !!this.focus; this.phase = g.phase ?? 'spel';
