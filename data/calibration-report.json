@@ -1,5 +1,5 @@
 {
- "at": "2026-12-08T15:30:15.116Z",
+ "at": "2026-12-09T20:21:39.349Z",
  "N": 300,
  "params": {
   "sigmaDay": 8,
@@ -37,6 +37,8 @@
   "ttPerPoint": 0.0017,
   "crashBase": 0.006,
   "mechBase": 0.012,
+  "knechtCost": 0.8,
+  "leadoutCost": 3,
   "helpBase": 0.3,
   "helpPerRider": 0.22,
   "finaleHelpBase": 0.1,

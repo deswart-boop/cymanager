@@ -6,12 +6,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import { rng, hashSeed, addDays, daysBetween, clamp, type Rng } from '../import/util.ts';
 import type { Season } from './season.ts';
 import type { RaceSpec } from './fit.ts';
-import { NAMES, continentOf, fieldSize } from './world.ts';
+import { NAMES, continentOf, fieldSize, countryDistance } from './world.ts';
 
 // ================================================================ merken
-export type Slot = 'hoofd' | 'co' | 'fiets' | 'onderdelen' | 'banden' | 'kleding' | 'voeding';
-export const SLOT_NL: Record<Slot, string> = { hoofd: 'Hoofdsponsor', co: 'Co-sponsor', fiets: 'Fiets', onderdelen: 'Groepset & wielen', banden: 'Banden', kleding: 'Kleding', voeding: 'Voeding' };
-export const MATERIAL_SLOTS: Slot[] = ['fiets', 'onderdelen', 'banden', 'kleding', 'voeding'];
+export type Slot = 'hoofd' | 'co' | 'fiets' | 'onderdelen' | 'banden' | 'kleding' | 'helm' | 'voeding';
+export const SLOT_NL: Record<Slot, string> = { hoofd: 'Hoofdsponsor', co: 'Co-sponsor', fiets: 'Fiets', onderdelen: 'Groepset & wielen', banden: 'Banden', kleding: 'Kleding', helm: 'Helmen', voeding: 'Voeding' };
+export const MATERIAL_SLOTS: Slot[] = ['fiets', 'onderdelen', 'banden', 'kleding', 'helm', 'voeding'];
 
 /** Echte materiaalmerken met kwaliteit (1..5) */
 export const BRANDS: Record<string, [string, number][]> = {
@@ -19,10 +19,11 @@ export const BRANDS: Record<string, [string, number][]> = {
   onderdelen: [['Shimano', 5], ['SRAM', 5], ['Campagnolo', 4], ['DT Swiss', 4], ['Vision', 3], ['Fulcrum', 3], ['Miche', 2]],
   banden: [['Continental', 5], ['Vittoria', 4], ['Pirelli', 4], ['Challenge', 3], ['Hutchinson', 3], ['Maxxis', 2]],
   kleding: [['Castelli', 5], ['Q36.5', 4], ['Sportful', 4], ['Santini', 4], ['Bioracer', 4], ['Alé', 3], ['Nalini', 3], ['Kalas', 2]],
+  helm: [['Kask', 5], ['MET', 4], ['Giro', 4], ['Abus', 4], ['Lazer', 4], ['Rudy Project', 3], ['Limar', 3], ['Ekoi', 3], ['Briko', 2]],
   voeding: [['Enervit', 4], ['Etixx', 4], ['Named Sport', 3], ['Ethic Sport', 3], ['+Watt', 2], ['Ultimate Italia', 2]],
 };
 /** Jaarlijkse materiaalbehoefte van een Continental-ploeg per slot (als je het zelf moet kopen) */
-export const MATERIAL_NEED: Record<string, number> = { fiets: 70000, onderdelen: 40000, banden: 9000, kleding: 22000, voeding: 15000 };
+export const MATERIAL_NEED: Record<string, number> = { fiets: 70000, onderdelen: 40000, banden: 9000, kleding: 22000, helm: 6000, voeding: 15000 };
 
 const COMPANY_A = ['Pastificio', 'Ceramiche', 'Acciaierie', 'Cantine', 'Caseificio', 'Gruppo', 'Officine', 'Logistica', 'Termoidraulica', 'Mobilificio', 'Prosciuttificio', 'Edilizia', 'Assicurazioni', 'Tessitura', 'Oleificio'];
 const COMPANY_B = ['Moretti', 'Valdarno', 'Ferretti', 'del Garda', 'Brianza', 'Santoro', 'Bellini', 'Valtellina', 'Romagnoli', 'Marchetti', 'delle Langhe', 'Pellegrini', 'Monferrato', 'Rinaldi', 'Adriatica'];
@@ -59,7 +60,9 @@ export function setupEconomy(db: DatabaseSync, seed: number, teamId: string, con
   // --- staf van de ploeg: 2 ploegleiders, trainer, 2 soigneurs, 2 mecaniciens, dokter (deeltijd)
   const insS = db.prepare('INSERT INTO staff (name, nation, age, role, quality, spec, salary, team_id, until, min_level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   const own: [Role, number][] = [['ploegleider', 52], ['ploegleider', 40], ['trainer', 42], ['soigneur', 45], ['soigneur', 35], ['mecanicien', 48], ['mecanicien', 36], ['dokter', 38]];
-  for (const [role, q] of own) { const s = makeStaff(R, role, q + R.int(-8, 8)); insS.run(s.name, s.nation, s.age, role, s.quality, s.spec, s.salary, teamId, 2027 + (R.next() < 0.4 ? 1 : 0), 0); }
+  own.forEach(([role, q], k) => { const s = makeStaff(R, role, q + R.int(-8, 8)); const pt = role === 'dokter' || (role === 'soigneur' && k === 4) ? 1 : 0;
+    const res = insS.run(s.name, s.nation, s.age, role, s.quality, s.spec, pt ? Math.round(s.salary * PARTTIME / 500) * 500 : s.salary, teamId, 2027 + (R.next() < 0.4 ? 1 : 0), 0);
+    if (pt) db.prepare('UPDATE staff SET parttime = 1 WHERE id = ?').run(Number(res.lastInsertRowid)); });
   // --- markt: ±70 vrije stafleden
   const roles: Role[] = ['ploegleider', 'trainer', 'soigneur', 'dokter', 'mecanicien', 'scout', 'commercieel'];
   for (let i = 0; i < 70; i++) {
@@ -104,15 +107,24 @@ export function delegationMode(db: DatabaseSync, task: string): 'zelf' | 'voorst
 }
 export function teamStaff(db: DatabaseSync, teamId: string) { return db.prepare('SELECT * FROM staff WHERE team_id = ? ORDER BY role, quality DESC').all(teamId) as any[]; }
 /** Beste kwaliteit per rol (0 als niemand) */
-export function staffQ(s: Season, role: Role): number {
+/**
+ * Beste (effectieve) kwaliteit per rol. Parttime staf is bij ongeveer de helft van de koersen (raceId) aanwezig;
+ * buiten koersen werkt parttime staf met ongeveer 60% van het effect.
+ */
+export function staffQ(s: Season, role: Role, raceId?: string): number {
   if (!s.manual || !s.focus) return 0;
-  const k = `staffQ-${role}`;
+  const k = `staffQ-${role}-${raceId ?? ''}`;
   const cached = (s as any)._cache?.[k];
   if (cached != null) return cached;
-  const v = (s.db.prepare('SELECT max(quality) q FROM staff WHERE team_id = ? AND role = ?').get(s.focus, role) as any)?.q ?? 0;
+  let v = 0;
+  for (const st of s.db.prepare('SELECT id, quality, parttime FROM staff WHERE team_id = ? AND role = ?').all(s.focus, role) as any[]) {
+    const q = !st.parttime ? st.quality : raceId ? (hashSeed(`${raceId}-${st.id}`) % 2 === 0 ? st.quality : 0) : Math.round(st.quality * 0.6);
+    v = Math.max(v, q);
+  }
   ((s as any)._cache ??= {})[k] = v;
   return v;
 }
+export const PARTTIME = 0.55;   // salaris parttime t.o.v. voltijds
 export const clearStaffCache = (s: Season) => { (s as any)._cache = {}; };
 
 /** Materiaal van een ploeg (kwaliteit 1..5 per slot) */
@@ -129,7 +141,7 @@ export function materialOf(s: Season, teamId: string): Record<string, number> {
 /** Alleen voor de spelersploeg, relatief t.o.v. het gemiddelde Continental-materiaal (2,5) — de rest van het veld is zo gekalibreerd */
 export function applyMaterial<T extends { r: any }>(rider: T, m: Record<string, number>, dsBonus = 0): T {
   const B = 2.5;
-  const tt = (m.fiets - B) * 1.0 + (m.onderdelen - B) * 0.8 + (m.kleding - B) * 0.3;
+  const tt = (m.fiets - B) * 1.0 + (m.onderdelen - B) * 0.8 + (m.kleding - B) * 0.3 + ((m.helm ?? B) - B) * 0.25;
   const climb = (m.fiets - B) * 0.5;
   const flat = (m.onderdelen - B) * 0.3;
   const r = { ...rider.r };
@@ -160,19 +172,39 @@ export function prizeFor(k: number, [total, winner]: [number, number]) {
 /** Startgeld per koersdag (vereenvoudigd; organisatoren betalen "enkele duizenden euro's") */
 const ALLOWANCE: Record<string, number> = { UWT: 3500, Pro: 2500, '1': 900, '2': 350, NC: 0 };
 
+/**
+ * Reis en verblijf (UCI-regels): bij rittenkoersen betaalt de organisator het verblijf vanaf de avond voor de start;
+ * bij eendagskoersen betaalt de ploeg zelf. Vervoer betaalt de ploeg altijd: tot ±900 km met eigen wagens en bus,
+ * verder vliegen de renners en staf (materiaal per vrachtwagen binnen het continent, mee in het vliegtuig daarbuiten).
+ */
+export function travelPlan(s: Season, spec: RaceSpec, nRiders: number) {
+  const race = spec.race, days = spec.stages.length;
+  const me = s.teams.get(s.focus!)!;
+  const d = countryDistance(me.country ?? "it", race.country ?? "it");
+  const sameCont = continentOf(race.country ?? "it") === continentOf(me.country ?? "it");
+  const staff = Math.ceil(nRiders / 2) + 2;          // ploegleider(s), soigneurs, mecaniciens
+  const people = nRiders + staff;
+  const mode: 'weg' | 'vlucht' | 'intercontinentaal' = d <= 1300 ? 'weg' : sameCont ? 'vlucht' : 'intercontinentaal';
+  let transport = 0;
+  if (mode === 'weg') transport = d * 2 * (3 * 0.55 + 0.45) + 250;                              // bus + 2 ploegwagens + materiaalwagen: brandstof, tol, slijtage, chauffeurs
+  else if (mode === 'vlucht') transport = people * (140 + 0.11 * d) + nRiders * 60 + d * 2 * 1.1;   // vluchten, fietsbagage, vrachtwagen met materiaal
+  else transport = people * (350 + 0.09 * d) + nRiders * 150 + 1800 + (days + 3) * 220;           // vluchten, fietskoffers, huurwagens ter plaatse
+  if (mode === 'intercontinentaal' && days > 1) transport *= 0.6;                                  // buitenlandse organisatoren dragen vaak een deel van de vluchten
+  const daysBefore = mode === 'weg' ? (d > 250 ? 1 : 0) + (d > 800 ? 1 : 0) : mode === 'vlucht' ? 1 : 2;
+  const nightRate = race.country === me.country ? 80 : continentOf(race.country) === 'EU' ? 95 : 120;
+  const ownNights = days > 1 ? (mode === 'intercontinentaal' ? 1 : d > 800 ? 1 : 0) : daysBefore + (mode === 'weg' && d <= 600 ? 0 : 1);
+  const hotels = people * ownNights * nightRate;
+  const food = people * (days > 1 ? 0 : days + daysBefore) * 30;
+  return { distance: d, mode, transport: Math.round(transport), hotels, food, total: Math.round(transport + hotels + food), daysBefore, ownNights, people, jetlag: mode === 'intercontinentaal' };
+}
+
 /** Kosten en inkomsten van één koers voor de spelersploeg */
 export function raceFinances(s: Season, spec: RaceSpec, riderIds: number[], stageRanks: { k: number; rank: number }[], gcRanks: number[], wins: number) {
   const race = spec.race, date = race.end_date, days = spec.stages.length, key = prizeKey(race.class);
-  const me = s.teams.get(s.focus!)!;
-  const cont = continentOf(race.country), home = race.country === me.country;
-  const people = riderIds.length + Math.ceil(riderIds.length / 2) + 2;
-  // reizen: transfer + hotels (organisator betaalt hotels bij rittenkoersen vanaf .1)
-  const transfer = home ? 1200 : cont === 'EU' ? 3500 : 12000;   // ploegwagens, brandstof, tol, vluchten
-  const hotelPaid = days > 1 && /UWT|Pro|\.1$/.test(race.class);
-  const nightRate = home ? 75 : cont === 'EU' ? 95 : 130;
-  const hotels = hotelPaid ? 0 : people * (days + (home ? 0 : 1)) * nightRate;
-  const food = people * days * 30;
-  book(s.db, date, 'reizen', -(transfer + hotels + food), `${race.name}: reizen${hotelPaid ? '' : ', hotels'} en verblijf (${people} personen, ${days} dag${days > 1 ? 'en' : ''})`, race.id);
+  const tp = travelPlan(s, spec, riderIds.length);
+  const how = tp.mode === 'weg' ? `${tp.distance} km over de weg` : tp.mode === 'vlucht' ? `vlucht (${tp.distance} km)` : `intercontinentale vlucht (${tp.distance} km)`;
+  book(s.db, date, 'reizen', -tp.transport, `${race.name}: vervoer, ${how}`, race.id);
+  if (tp.hotels + tp.food) book(s.db, date, 'reizen', -(tp.hotels + tp.food), `${race.name}: hotels en eten (${tp.people} personen, ${tp.ownNights} nacht${tp.ownNights === 1 ? '' : 'en'} zelf betaald)`, race.id);
   if (/\.2$/.test(race.class) || race.class === 'NC') book(s.db, date, 'inschrijving', -(riderIds.length * 40), `${race.name}: inschrijfgeld`, race.id);
   book(s.db, date, 'startgeld', ALLOWANCE[key] * days, `${race.name}: startgeld (${days} dag${days > 1 ? 'en' : ''})`, race.id);
   // prijzengeld
@@ -227,7 +259,7 @@ export function maybeSponsorOffer(s: Season, date: string) {
   // aanzien: positie onder Continental-ploegen + resultaten
   const pts = (s.db.prepare('SELECT COALESCE(sum(points),0) p FROM uci_points WHERE team_id = ?').get(s.focus) as any).p;
   const rep = Math.min(5, 2 + pts / 250 + q / 60);
-  const slot = R.pick(['fiets', 'onderdelen', 'banden', 'kleding', 'voeding', 'voeding', 'banden', 'co'] as Slot[]);
+  const slot = R.pick(['fiets', 'onderdelen', 'banden', 'kleding', 'helm', 'helm', 'voeding', 'voeding', 'banden', 'co'] as Slot[]);
   const exp = addDays(date, 14);
   let row: any;
   if (slot === 'co') {
@@ -239,18 +271,31 @@ export function maybeSponsorOffer(s: Season, date: string) {
       material: Math.round(MATERIAL_NEED[slot] * (0.6 + 0.12 * bq) / 1000) * 1000, bonus_win: bq >= 4 ? 500 : 0, bonus_pro: 0, until: 2027 + R.int(0, 2) };
   }
   const current = s.db.prepare("SELECT * FROM sponsors WHERE status = 'actief' AND slot = ?").get(slot) as any;
+  const { cost: buy } = buyoutCost(s, slot, date);
   const better = slot === 'co' ? true : !current || row.quality > current.quality || (row.quality === current.quality && row.cash + row.material > current.cash + current.material);
-  const advice = q ? (slot === 'co' ? 'Extra geld, geen nadelen: tekenen.' : better ? 'Aanrader: beter dan wat je nu hebt.' : 'Niet doen: je huidige sponsor is beter.') : null;
+  const gain = current ? (row.cash + row.material - current.cash - current.material) * (row.until - 2026) - buy : 0;
+  const worth = better && (!current || row.quality > current.quality || gain > 0);
+  const advice = q ? (slot === 'co' ? 'Extra geld, geen nadelen: tekenen.' : worth ? `Aanrader: beter dan wat je nu hebt${buy ? `, ook met de afkoopsom van € ${buy.toLocaleString('nl-NL')}` : ''}.` : better && buy ? `Twijfelgeval: beter materiaal, maar opzeggen kost € ${buy.toLocaleString('nl-NL')}.` : 'Niet doen: je huidige sponsor is beter.') : null;
   const res = s.db.prepare(`INSERT INTO sponsors (slot, brand, quality, cash, material, bonus_win, bonus_pro, until, status, offered, expires, advice)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'aanbod', ?, ?, ?)`).run(row.slot, row.brand, row.quality, row.cash, row.material, row.bonus_win, row.bonus_pro, row.until, date, exp, advice);
   const id = Number(res.lastInsertRowid);
   const mode = delegationMode(s.db, 'sponsors');
   if (mode === 'automatisch' && slot !== 'co') {
-    if (better) { acceptSponsor(s, id, date); s.message('sponsor', `Nieuwe sponsor: ${row.brand} (${SLOT_NL[slot as Slot]})`, 'Je commercieel medewerker heeft het aanbod geaccepteerd.'); }
+    if (worth) { acceptSponsor(s, id, date); s.message('sponsor', `Nieuwe sponsor: ${row.brand} (${SLOT_NL[slot as Slot]})`, 'Je commercieel medewerker heeft het aanbod geaccepteerd.'); }
     else { s.db.prepare("UPDATE sponsors SET status = 'afgewezen' WHERE id = ?").run(id); }
     return;
   }
-  s.message('sponsor', `Sponsoraanbod: ${row.brand} (${SLOT_NL[slot as Slot]})`, `${row.material ? `Materiaal t.w.v. € ${row.material.toLocaleString('nl-NL')} per jaar` : ''}${row.cash ? `${row.material ? ' + ' : ''}€ ${row.cash.toLocaleString('nl-NL')} per jaar` : ''}, t/m ${row.until}. Geldig tot ${exp}.${advice && mode === 'voorstel' ? ' ' + advice : ''}`);
+  s.message('sponsor', `Sponsoraanbod: ${row.brand} (${SLOT_NL[slot as Slot]})`, `${row.material ? `Materiaal t.w.v. € ${row.material.toLocaleString('nl-NL')} per jaar` : ''}${row.cash ? `${row.material ? ' + ' : ''}€ ${row.cash.toLocaleString('nl-NL')} per jaar` : ''}, t/m ${row.until}. Geldig tot ${exp}.${buy ? ` Je huidige contract opzeggen kost € ${buy.toLocaleString('nl-NL')}.` : ''}${advice && mode === 'voorstel' ? ' ' + advice : ''}`, `sponsor:${id}`);
+}
+
+/** Afkoopsom als je een lopend sponsorcontract opzegt: 50% van wat het nog waard is */
+export function buyoutCost(s: Season, slot: string, date = s.date) {
+  if (slot === 'co') return { cost: 0, current: null as any };
+  const cur = s.db.prepare("SELECT * FROM sponsors WHERE status = 'actief' AND slot = ?").get(slot) as any;
+  if (!cur) return { cost: 0, current: null };
+  const end = `${cur.until}-12-31`;
+  const months = Math.max(0, (Date.parse(end) - Date.parse(date)) / (30.44 * 864e5));
+  return { cost: Math.round((cur.cash + cur.material) / 12 * months * 0.5 / 500) * 500, current: cur };
 }
 
 export function acceptSponsor(s: Season, id: number, date = s.date) {
@@ -259,7 +304,11 @@ export function acceptSponsor(s: Season, id: number, date = s.date) {
   if (o.slot === 'co') {
     const n = (s.db.prepare("SELECT count(*) n FROM sponsors WHERE status = 'actief' AND slot = 'co'").get() as any).n;
     if (n >= 3) return 'er is geen plek meer op het shirt (maximaal 3 co-sponsors)';
-  } else s.db.prepare("UPDATE sponsors SET status = 'beeindigd' WHERE status = 'actief' AND slot = ?").run(o.slot);
+  } else {
+    const { cost, current } = buyoutCost(s, o.slot, date);
+    if (current && cost) book(s.db, date, 'afkoop', -cost, `Afkoopsom contract ${current.brand} (${SLOT_NL[o.slot as Slot]}, liep t/m ${current.until})`);
+    s.db.prepare("UPDATE sponsors SET status = 'beeindigd' WHERE status = 'actief' AND slot = ?").run(o.slot);
+  }
   s.db.prepare("UPDATE sponsors SET status = 'actief', start = ? WHERE id = ?").run(date, id);
   return null;
 }
@@ -271,11 +320,11 @@ export function teamReputation(s: Season) {
   const pts = (s.db.prepare('SELECT COALESCE(sum(points),0) p FROM uci_points WHERE team_id = ?').get(s.focus) as any).p;
   return pts >= 600 ? 2 : pts >= 250 ? 1 : 0;
 }
-export function hireStaff(s: Season, id: number) {
+export function hireStaff(s: Season, id: number, parttime = false) {
   const st = s.db.prepare('SELECT * FROM staff WHERE id = ? AND team_id IS NULL').get(id) as any;
   if (!st) return 'niet (meer) beschikbaar';
   if (st.min_level > teamReputation(s)) return `${st.name} wil (nog) niet bij een ploeg met jullie aanzien werken`;
-  s.db.prepare('UPDATE staff SET team_id = ?, until = ? WHERE id = ?').run(s.focus, 2027 + (st.quality >= 60 ? 1 : 0), id);
+  s.db.prepare('UPDATE staff SET team_id = ?, until = ?, parttime = ?, salary = ? WHERE id = ?').run(s.focus, 2027 + (st.quality >= 60 ? 1 : 0), parttime ? 1 : 0, parttime ? Math.round(st.salary * PARTTIME / 500) * 500 : st.salary, id);
   clearStaffCache(s);
   return null;
 }
@@ -283,7 +332,7 @@ export function fireStaff(s: Season, id: number) {
   const st = s.db.prepare('SELECT * FROM staff WHERE id = ? AND team_id = ?').get(id, s.focus) as any;
   if (!st) return 'onbekend';
   book(s.db, s.date, 'ontslag', -Math.round(st.salary / 4), `Ontslagvergoeding ${st.name} (3 maanden)`);
-  s.db.prepare('UPDATE staff SET team_id = NULL, until = NULL WHERE id = ?').run(id);
+  s.db.prepare('UPDATE staff SET team_id = NULL, until = NULL, salary = ?, parttime = 0 WHERE id = ?').run(st.parttime ? Math.round(st.salary / PARTTIME / 500) * 500 : st.salary, id);
   clearStaffCache(s);
   return null;
 }

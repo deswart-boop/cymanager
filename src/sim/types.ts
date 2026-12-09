@@ -21,10 +21,10 @@ export interface SimRider {
   fatigue: number;       // 0 – 1
   role?: Role;
 }
-export type Role = 'kopman' | 'sprinter' | 'knecht' | 'vrij';
+export type Role = 'kopman' | 'sprinter' | 'leadout' | 'knecht' | 'vlucht' | 'vrij';
 
 /** Tactiek per ploeg voor een koers/rit */
-export type Tactic = 'auto' | 'vlucht' | 'sprint' | 'klassement' | 'aanvallen' | 'verdedigen';
+export type Tactic = 'auto' | 'vlucht' | 'sprint' | 'klassement' | 'aanvallen' | 'verdedigen' | 'controle';
 
 export interface StageSpec {
   label: string;

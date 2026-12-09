@@ -69,3 +69,24 @@ export function raceDayTarget(teamClass: string, isLeader: boolean, rand: number
   if (isLeader) return Math.round(55 + rand * 10);
   return Math.round(65 + rand * 15);
 }
+
+/** Grove middelpunten per land (lat, lon) voor reisafstanden */
+export const CENTROID: Record<string, [number, number]> = {
+  it: [43.5, 11.5], fr: [46.6, 2.4], be: [50.6, 4.5], es: [40.2, -3.6], tr: [39.0, 33.0], nl: [52.2, 5.5], pl: [52.0, 19.4], cn: [33.0, 105.0], pt: [39.6, -8.0],
+  us: [39.5, -98.0], si: [46.1, 14.8], om: [21.0, 57.0], jp: [36.2, 138.3], de: [51.1, 10.4], pa: [8.5, -80.0], gr: [39.1, 22.0], dz: [33.0, 3.0], ve: [7.0, -66.0],
+  uz: [41.4, 64.6], no: [61.0, 9.0], hr: [45.1, 15.2], do: [18.8, -70.2], dk: [56.0, 9.5], ch: [46.8, 8.2], br: [-14.2, -51.9], au: [-25.3, 133.8], rw: [-2.0, 29.9],
+  ro: [45.9, 24.9], mu: [-20.3, 57.6], cz: [49.8, 15.5], cr: [9.9, -84.0], cm: [5.7, 12.7], ca: [56.0, -96.0], at: [47.5, 14.6], sk: [48.7, 19.7], mx: [23.6, -102.5],
+  lu: [49.8, 6.1], kr: [36.0, 127.8], id: [-2.5, 118.0], hu: [47.2, 19.5], gt: [15.8, -90.2], gb: [53.0, -1.5], ee: [58.6, 25.0], co: [4.6, -74.1], bj: [9.3, 2.3],
+  ba: [43.9, 17.7], ar: [-34.6, -64.0], ae: [24.3, 54.4], xk: [42.6, 20.9], tw: [23.7, 121.0], th: [15.9, 100.9], sa: [24.0, 45.0], rs: [44.0, 21.0], ph: [12.9, 121.8],
+  my: [4.2, 102.0], ma: [31.8, -7.1], lt: [55.2, 23.9], jm: [18.1, -77.3], in: [21.0, 78.0], hk: [22.3, 114.2], ec: [-1.8, -78.2], cl: [-35.7, -71.5], bg: [42.7, 25.5],
+  bf: [12.2, -1.6], az: [40.1, 47.6], am: [40.1, 45.0], al: [41.2, 20.2], ad: [42.5, 1.5], se: [62.0, 15.0], fi: [64.0, 26.0], kz: [48.0, 67.0], bh: [26.0, 50.6], za: [-30.6, 22.9],
+  gu: [13.4, 144.8], ie: [53.4, -8.2], me: [42.7, 19.4], mk: [41.6, 21.7], md: [47.4, 28.4], ua: [48.4, 31.2], lv: [56.9, 24.6], sm: [43.9, 12.4], mc: [43.7, 7.4],
+};
+/** Afstand in km tussen twee landen (middelpunt); binnen één land een gemiddelde rit */
+export function countryDistance(a: string, b: string) {
+  if (a === b) return a === 'it' ? 380 : 300;
+  const p = CENTROID[a], q = CENTROID[b]; if (!p || !q) return 1500;
+  const rad = Math.PI / 180, dLat = (q[0] - p[0]) * rad, dLon = (q[1] - p[1]) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(p[0] * rad) * Math.cos(q[0] * rad) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * 6371 * Math.asin(Math.sqrt(h)) * 1.15);   // wegen/vliegroutes iets langer dan hemelsbreed
+}

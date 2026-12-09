@@ -29,7 +29,7 @@ export const P = {
   /** Kans op materiaalpech per renner per koers (basis) */
   mechBase: 0.012,
   /** Bonus van lead-out-ploegmaats in een sprint (factor op beste lead-out) */
-  helpBase: 0.3, helpPerRider: 0.22, finaleHelpBase: 0.1, finaleHelpPerRider: 0.3, aloneSprintPenalty: 1.5,
+  knechtCost: 0.8, leadoutCost: 3, helpBase: 0.3, helpPerRider: 0.22, finaleHelpBase: 0.1, finaleHelpPerRider: 0.3, aloneSprintPenalty: 1.5,
   leadoutBonus: 0.08,
   /** Kans op solo-winst als de sterkste duidelijk sterker is (per punt verschil) */
   soloPerPoint: 0.055,

@@ -1,5 +1,19 @@
 # Wat is nieuw
 
+## 0.8.0
+- Rollen per renner (kopman, sprinter, lead-out, knecht, vroege vlucht, vrije rol), eenvoudiger ploegtactiek en snelknoppen, ook "alles voor de punten"; AI-ploegen verdelen ook rollen
+- Ontwikkeling van alle renners elke maand: jong groeit naar de potentie, vanaf ±31 achteruit; trainingsfocus per eigen renner, pijltjes ▲▼ op de rennerspagina
+- Reismodel volgens het UCI-reglement: hotels bij rittenkoersen betaalt de organisator, eendags zelf; kosten naar afstand, reisdagen tussen verre koersen, jetlag; geschatte kosten in de kalender
+- Parttime staf (55% salaris, bij ±de helft van de koersen aanwezig)
+- Blessures: vormdip na terugkeer, valpartijen op training, helm en mecanicien beperken de gevolgen
+- Helmsponsor (Kask, MET, Giro, Abus, Lazer, …)
+- Sponsor die botst met een lopend contract: afkoopsom van 50% van de resterende waarde
+- Berichten openen met actieknoppen; uitnodigingen accepteren in de kalender
+- Alle doorspeel-knoppen stoppen bij een deadline (uitnodiging, sponsoraanbod, selectie)
+- Kalenderfilters: alleen komende koersen, klasse (1.2, 2.2, …), eendags/ritten, terrein
+- Koerspagina met tabbladen (parcours, deelnemers, uitslag), startlijstkwaliteit en vinkje "alleen mijn renners"
+- Maximum aantal renners per koers met teller en duidelijke foutmelding; menu vast tegen de linkerrand
+
 ## 0.7.2
 - Datum en de knoppen Verder / 1 dag / 1 week / 1 maand in de bovenbalk, op elke pagina
 - Inklapknop bovenaan het menu

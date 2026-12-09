@@ -183,7 +183,8 @@ CREATE TABLE IF NOT EXISTS staff (
   salary    INTEGER NOT NULL,
   team_id   TEXT,                -- NULL = vrij op de markt
   until     INTEGER,
-  min_level INTEGER NOT NULL DEFAULT 0   -- 0 = wil overal werken; hoger = eist een ploeg met meer aanzien
+  min_level INTEGER NOT NULL DEFAULT 0,  -- 0 = wil overal werken; hoger = eist een ploeg met meer aanzien
+  parttime  INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS delegation (
@@ -215,3 +216,8 @@ CREATE TABLE IF NOT EXISTS scout_tasks (
 );
 CREATE TABLE IF NOT EXISTS scout_known (rider_id INTEGER PRIMARY KEY, date TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS shortlist (rider_id INTEGER PRIMARY KEY, added TEXT NOT NULL, note TEXT);
+
+-- ===== v0.8: rollen per renner, parttime staf, ontwikkeling =====
+CREATE TABLE IF NOT EXISTS player_roles (race_id TEXT NOT NULL, rider_id INTEGER NOT NULL, role TEXT NOT NULL, PRIMARY KEY (race_id, rider_id));
+CREATE TABLE IF NOT EXISTS rating_log (rider_id INTEGER NOT NULL, date TEXT NOT NULL, average REAL NOT NULL, ratings TEXT, PRIMARY KEY (rider_id, date));
+CREATE TABLE IF NOT EXISTS training_focus (rider_id INTEGER PRIMARY KEY, focus TEXT NOT NULL);

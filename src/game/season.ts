@@ -19,6 +19,8 @@ import { savePath, SEASON_START } from './setup.ts';
 import { offerInvitations, eligibleFor, needsInvite, getPlan, SELECT_LEAD } from './manager.ts';
 import type { Tactic } from '../sim/types.ts';
 import { scoutDaily } from './scouting.ts';
+import { autoRoles } from './manager.ts';
+import { developMonthly, snapshotStart } from './development.ts';
 import { materialOf, applyMaterial, mechFactorOf, recoveryFactorOf, staffQ, dsBonusOf, raceFinances, monthlyFinances, maybeSponsorOffer, expireOffers, campsDaily, delegationMode, autoProgram } from './economy.ts';
 
 interface State { form_base: number; fatigue: number; injury_until: string | null; injury: string | null; race_days: number; target_days: number;
@@ -51,6 +53,7 @@ export class Season {
     this.db = new DatabaseSync(savePath(name));
     this.db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));   // nieuwe tabellen ook in oudere saves
     fixOneDayTimeTrials(this.db);
+    for (const sql of ['ALTER TABLE staff ADD COLUMN parttime INTEGER NOT NULL DEFAULT 0']) { try { this.db.exec(sql); } catch { /* bestaat al */ } }
     const g = Object.fromEntries((this.db.prepare('SELECT key, value FROM game').all() as any[]).map(r => [r.key, r.value]));
     this.date = g.date ?? SEASON_START; this.seed = +g.seed; this.focus = g.focus_team ?? null;
     this.manual = g.control === 'speler' && !!this.focus; this.phase = g.phase ?? 'spel';
@@ -309,31 +312,30 @@ export class Season {
     if (startlist.length < 20) { this.setStatus(race.id, 'geannuleerd'); return; }
     const playerIn = this.manual && startlist.some(x => x.team === this.focus);
     const mat = playerIn ? materialOf(this, this.focus!) : null;
-    const ds = playerIn ? dsBonusOf(staffQ(this, 'ploegleider')) : 0;
-    const mech = playerIn ? mechFactorOf(mat!, staffQ(this, 'mecanicien')) : 1;
+    const ds = playerIn ? dsBonusOf(staffQ(this, 'ploegleider', race.id)) : 0;
+    const mech = playerIn ? mechFactorOf(mat!, staffQ(this, 'mecanicien', race.id)) : 1;
     const sl: SimRider[] = startlist.map(({ id }) => {
       const r = this.riders.get(id)!; const s = this.state.get(id)!;
       const mine = playerIn && r.teamId === this.focus;
-      const base = { ...r, form: this.form(id, race.start_date), fatigue: s.fatigue };
+      const jet = continentOf(race.country ?? 'it') !== continentOf(this.teams.get(r.teamId)?.country ?? 'it') ? 0.99 : 1;   // jetlag na een verre reis
+      const base = { ...r, form: this.form(id, race.start_date) * jet, fatigue: s.fatigue };
       if (mine) return { ...applyMaterial(base, mat!, ds), mechFactor: mech };
       return base;
     });
-    // rollen
+    // rollen: per ploeg verdeeld door de ploegleider; voor jouw ploeg uit je plan
     const byTeam = new Map<string, SimRider[]>();
     for (const r of sl) (byTeam.get(r.teamId) ?? byTeam.set(r.teamId, []).get(r.teamId)!).push(r);
     const roles = new Map<number, string>();
-    for (const [, rs] of byTeam) {
-      const k = rs.slice().sort((a, b) => this.fit(b.id, spec) - this.fit(a.id, spec))[0]!; roles.set(k.id, 'kopman');
-      if (spec.flatStages) { const sp = rs.filter(r => r !== k).sort((a, b) => sprintFit(b) - sprintFit(a))[0]; if (sp && sprintFit(sp) > 65) roles.set(sp.id, 'sprinter'); }
-    }
     const tactics: Record<string, Tactic> = {};
     const plan = this.manual ? getPlan(this, race.id) : null;
-    if (plan && this.focus) {
-      tactics[this.focus] = plan.tactic;
-      const mine = sl.filter(r => r.teamId === this.focus);
-      if (plan.kopman_id && mine.some(r => r.id === plan.kopman_id)) { for (const r of mine) if (roles.get(r.id) === 'kopman') roles.delete(r.id); roles.set(plan.kopman_id, 'kopman'); }
-      if (plan.sprinter_id && mine.some(r => r.id === plan.sprinter_id)) roles.set(plan.sprinter_id, 'sprinter');
+    for (const [team, rs] of byTeam) {
+      const ids = rs.map(r => r.id);
+      const own = plan && team === this.focus && plan.roles && Object.keys(plan.roles).length;
+      const rl: Record<number, string> = own ? plan!.roles : autoRoles(this, spec, ids);
+      for (const id of ids) roles.set(id, rl[id] ?? 'knecht');
     }
+    if (plan && this.focus) tactics[this.focus] = plan.tactic;
+    for (const r of sl) r.role = roles.get(r.id) as any;
     const leaders = new Set([...roles.entries()].filter(([, v]) => v === 'kopman').map(([k]) => k));
     const rr = simulateRace({ id: race.id, name: race.name, class: race.class, stages: spec.stages, startlist: sl, tactics, leaders }, rng(hashSeed(`${this.seed}-${race.id}`)));
     this.store(spec, rr, sl, roles);
@@ -374,11 +376,11 @@ export class Season {
     const insU = this.db.prepare('INSERT INTO uci_points (rider_id, team_id, race_id, date, points) VALUES (?, ?, ?, ?, ?)');
     for (const [id, pts] of rr.uci) insU.run(id, riders.get(id)!.teamId, race.id, race.end_date, pts);
     // toestand
-    const recF = this.manual && sl.some(r => r.teamId === this.focus) ? recoveryFactorOf(materialOf(this, this.focus!), staffQ(this, 'soigneur')) : 1;
+    const recF = this.manual && sl.some(r => r.teamId === this.focus) ? recoveryFactorOf(materialOf(this, this.focus!), staffQ(this, 'soigneur', spec.race.id)) : 1;
     for (const r of sl) {
       const s = this.state.get(r.id)!;
       s.race_days += daysRidden.get(r.id) ?? 0;
-      s.fatigue = Math.min(1, s.fatigue + (load.get(r.id) ?? 0) * (1.15 - r.h.recovery / 100) * (r.teamId === this.focus ? recF : 1));
+      s.fatigue = Math.min(1, s.fatigue + (load.get(r.id) ?? 0) * (1.15 - r.h.recovery / 100) * (r.teamId === this.focus ? recF : 1) * (r.role === 'knecht' ? 1.12 : r.role === 'vlucht' ? 1.08 : 1));
       const nDays = daysBetween(race.start_date, race.end_date) + 1;
       s.busy_until = addDays(race.end_date, nDays >= 3 ? Math.ceil(nDays * 0.4) : 1);
     }
@@ -404,11 +406,15 @@ export class Season {
 
   private injure(id: number, days: number, what: string, from: string) {
     const s = this.state.get(id); if (!s) return;
-    if (this.manual && this.riders.get(id)?.teamId === this.focus) { const q = staffQ(this, 'dokter'); days = Math.max(1, Math.round(days * (q ? 1.2 - q / 250 : 1.25))); }
+    if (this.manual && this.riders.get(id)?.teamId === this.focus) {
+      const q = staffQ(this, 'dokter'); days = Math.max(1, Math.round(days * (q ? 1.2 - q / 250 : 1.25)));
+      if (/val/.test(what)) days = Math.max(1, Math.round(days * (1.1 - 0.04 * (materialOf(this, this.focus!).helm ?? 2.5))));   // goede helm: minder zware gevolgen
+    }
     const until = addDays(from, days);
+    (this as any)._injLen ??= new Map(); (this as any)._injLen.set(id, days);
     if (!s.injury_until || s.injury_until < until) { s.injury_until = until; s.injury = what; }
     const r = this.riders.get(id)!;
-    if (this.focus && r.teamId === this.focus) this.message('blessure', `${r.name}: ${what}`, `Naar verwachting ${days} dagen buiten strijd (tot ${until}).`, String(id));
+    if (this.focus && r.teamId === this.focus) this.message('blessure', `${r.name}: ${what}`, `Naar verwachting ${days} dagen buiten strijd (tot ${until}). Na zijn terugkeer heeft hij nog wat tijd nodig om zijn vorm terug te vinden.`, `renner:${id}`);
   }
 
   // --------------------------------------------------------------- dag
@@ -418,6 +424,11 @@ export class Season {
     for (const [id, s] of this.state) {
       s.fatigue = Math.max(0, s.fatigue * 0.955 - 0.004);
       if (this.R.next() < 0.0004) this.injure(id, this.R.int(3, 10), 'ziek', date);
+      else if (this.R.next() < 0.00015) this.injure(id, this.R.int(3, 21), 'val op training', date);
+      if (s.injury_until === date) {   // terug uit blessure: vormdip, afhankelijk van hoe lang hij eruit lag
+        const len = (this as any)._injLen?.get(id) ?? 14;
+        s.form_base = Math.max(0.93, s.form_base - Math.min(0.06, 0.0015 * len));
+      }
       if (monday) {
         const tr = this.manual && this.riders.get(id)?.teamId === this.focus ? (staffQ(this, 'trainer') - 45) / 45 * 0.0025 : 0;
         s.form_base = Math.max(0.95, Math.min(1.045, s.form_base + this.R.normal(0, 0.006) + tr - (s.form_base - 1) * 0.15));
@@ -431,6 +442,8 @@ export class Season {
     if (!this.manual) return null;
     const inv = this.db.prepare("SELECT race_id FROM player_requests WHERE status = 'uitgenodigd' AND deadline = ?").get(d) as any;
     if (inv) return `uitnodiging:${inv.race_id}`;
+    const sp = this.db.prepare("SELECT id FROM sponsors WHERE status = 'aanbod' AND expires = ?").get(d) as any;
+    if (sp) return `sponsor:${sp.id}`;
     const target = addDays(d, SELECT_LEAD);
     for (const sp of this.specs) {
       if (sp.race.start_date !== target || !this.entries.get(sp.race.id)?.has(this.focus!)) continue;
@@ -442,7 +455,8 @@ export class Season {
   }
 
   /** Speel door t/m `until` (datum, inclusief). Met stopAtDecision stopt de klok bij beslissingen en na eigen koersen. */
-  advance(until: string, stopAtDecision = false) {
+  /** stopAtDecision: stoppen bij beslissingen/deadlines; deadlinesOnly: dan niet ook na elke eigen koers stoppen */
+  advance(until: string, stopAtDecision = false, deadlinesOnly = false) {
     const t0 = Date.now(); let races = 0; let reason: string | null = null;
     const startDate = this.date;
     this.db.exec('BEGIN');
@@ -458,13 +472,14 @@ export class Season {
         this.runRace(s); races++;
         if (this.focus && this.entries.get(s.race.id)?.has(this.focus)) ownRaceEnded = true;
       }
+      if (d.slice(8) === '01' && d.slice(5, 7) !== '01') { if (this.manual) snapshotStart(this, d); developMonthly(this, d); }
       if (this.manual) {
         if (d.slice(8) === '01') { monthlyFinances(this, d); if (delegationMode(this.db, 'programma') === 'automatisch') autoProgram(this); }
         expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d); scoutDaily(this, d);
       }
       this.daily(d);
       this.date = addDays(d, 1);
-      if (stopAtDecision && ownRaceEnded) { reason = 'uitslag'; break; }
+      if (stopAtDecision && !deadlinesOnly && ownRaceEnded) { reason = 'uitslag'; break; }
     }
     this.save();
     this.db.exec('COMMIT');

@@ -16,12 +16,12 @@ export interface GroupFilter { nation?: string; maxAge?: number; type?: string; 
 const scouts = (s: Season) => s.db.prepare("SELECT * FROM staff WHERE team_id = ? AND role = 'scout' ORDER BY quality DESC").all(s.focus) as any[];
 export const activeTasks = (s: Season) => s.db.prepare("SELECT * FROM scout_tasks WHERE status = 'bezig' ORDER BY end").all() as any[];
 /** Elke scout kan 2 opdrachten tegelijk doen */
-export function capacity(s: Season) { return { max: scouts(s).length * 2, used: activeTasks(s).length }; }
+export function capacity(s: Season) { return { max: scouts(s).reduce((a, x) => a + (x.parttime ? 1 : 2), 0), used: activeTasks(s).length }; }
 
 function freeScout(s: Season) {
   const busy = new Map<number, number>();
   for (const t of activeTasks(s)) busy.set(t.staff_id, (busy.get(t.staff_id) ?? 0) + 1);
-  return scouts(s).find(x => (busy.get(x.id) ?? 0) < 2);
+  return scouts(s).find(x => (busy.get(x.id) ?? 0) < (x.parttime ? 1 : 2));
 }
 
 export function groupLabel(f: GroupFilter) {
@@ -35,14 +35,14 @@ export function startRiderScout(s: Season, riderId: number) {
   if (isScouted(s, riderId)) return `${r.name} is al gescout`;
   if (s.db.prepare("SELECT 1 FROM scout_tasks WHERE status = 'bezig' AND kind = 'renner' AND target = ?").get(String(riderId))) return 'je scout is al met deze renner bezig';
   const sc = freeScout(s); if (!sc) return scouts(s).length ? 'je scouts zijn allemaal bezet (2 opdrachten per scout)' : 'je hebt geen scout in dienst';
-  const days = Math.round(21 - sc.quality / 7);
+  const days = Math.round((21 - sc.quality / 7) * (sc.parttime ? 1.5 : 1));
   s.db.prepare('INSERT INTO scout_tasks (kind, target, label, staff_id, start, end) VALUES (?, ?, ?, ?, ?, ?)').run('renner', String(riderId), r.name, sc.id, s.date, addDays(s.date, days));
   return null;
 }
 
 export function startGroupScout(s: Season, f: GroupFilter) {
   const sc = freeScout(s); if (!sc) return scouts(s).length ? 'je scouts zijn allemaal bezet (2 opdrachten per scout)' : 'je hebt geen scout in dienst';
-  const days = Math.round(30 - sc.quality / 7);
+  const days = Math.round((30 - sc.quality / 7) * (sc.parttime ? 1.5 : 1));
   s.db.prepare('INSERT INTO scout_tasks (kind, target, label, staff_id, start, end) VALUES (?, ?, ?, ?, ?, ?)').run('groep', JSON.stringify(f), groupLabel(f), sc.id, s.date, addDays(s.date, days));
   return null;
 }
