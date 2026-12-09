@@ -1,5 +1,8 @@
 # Wat is nieuw
 
+## 0.7.1
+- Versienummer onder het logo
+
 ## 0.7.0
 - Opslaan en laden: opslagmomenten met een naam, onbeperkt; bij laden de vraag of je eerst wilt opslaan
 - Ploegen en Renners in het spel (met scoutbereiken en filters); de databrowser staat onder Beheer
