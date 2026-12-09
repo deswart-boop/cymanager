@@ -1,5 +1,9 @@
 # Wat is nieuw
 
+## 0.7.2
+- Datum en de knoppen Verder / 1 dag / 1 week / 1 maand in de bovenbalk, op elke pagina
+- Inklapknop bovenaan het menu
+
 ## 0.7.1
 - Versienummer onder het logo
 

@@ -60,13 +60,15 @@ const CSS = `<style>
 .bar i{display:block;height:100%;border-radius:4px;background:var(--gold)}.bar i.ok{background:#9be37a}
 .shirt{width:52px;height:52px;border-radius:12px;background:linear-gradient(135deg,#0b3d2e,#1a7f5a 55%,#f2c14e 56%,#d9a82e);display:inline-block;vertical-align:middle;margin-right:12px;box-shadow:0 2px 10px #0008}
 .adv{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 18px}.cta{background:var(--gold)!important;color:#04202b!important;font-size:15px!important;font-weight:700;padding:10px 20px!important;border:0;border-radius:8px;cursor:pointer}
+.hbar{display:flex;align-items:center;gap:16px;margin-left:24px;flex-wrap:wrap}.hdate{color:var(--gold);font-weight:700;font-size:15px;white-space:nowrap}
+.hbar .adv{display:flex;gap:6px;margin:0;flex-wrap:wrap}.hbar .adv button{padding:5px 11px;font-size:13px}.hbar .adv .warn{font-size:13px}
 .app{display:grid;grid-template-columns:190px 1fr;gap:26px;align-items:start}.mainc{min-width:0}
 .side{position:sticky;top:76px;display:flex;flex-direction:column;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
 .side .today{color:var(--gold);font-weight:700;font-size:15px;padding:6px 10px 10px 10px;white-space:nowrap;border-bottom:1px solid var(--line);margin-bottom:6px}
 .side a,.side .tog{color:var(--txt);text-decoration:none;padding:7px 10px;border-radius:8px;display:flex;gap:8px;align-items:center;white-space:nowrap}.side a:hover,.side .tog:hover{background:#1d3138;color:var(--gold)}
 .side .ico{width:24px;flex:none;display:inline-flex;justify-content:center;align-items:center;font-size:16px;line-height:1;position:relative}.side .lbl{flex:1;line-height:1.2}
 .side .cnt{margin-left:auto;min-width:22px;padding:1px 6px;border-radius:99px;background:var(--gold);color:#2a2410;font-size:11px;font-weight:700;text-align:center;line-height:16px}
-.side .ico .cnt{display:none;position:absolute;top:-7px;right:-10px;min-width:0;padding:0 4px;font-size:10px;line-height:14px}.app.collapsed .side .ico .cnt{display:block}.app.collapsed .side a>.cnt{display:none}.side .tog{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0 0 8px 8px;margin-top:6px;padding-top:10px;font:inherit;font-weight:400;color:var(--mut);cursor:pointer}
+.side .ico .cnt{display:none;position:absolute;top:-7px;right:-10px;min-width:0;padding:0 4px;font-size:10px;line-height:14px}.app.collapsed .side .ico .cnt{display:block}.app.collapsed .side a>.cnt{display:none}.side .tog{text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:8px 8px 0 0;margin-bottom:6px;padding-bottom:10px;font:inherit;font-weight:400;color:var(--mut);cursor:pointer}
 .side .ver{font-size:12px;color:var(--mut)!important;border-top:1px solid var(--line);border-radius:0;margin-top:6px;padding-top:10px}.side .today .short{display:none}.app{transition:grid-template-columns .15s}
 .app.collapsed{grid-template-columns:58px 1fr}.app.collapsed .lbl{display:none}.app.collapsed .side{padding:10px 6px}.app.collapsed .side a,.app.collapsed .side .tog{justify-content:center;padding:8px 0}
 .app.collapsed .side .tog .ico{transform:scaleX(-1)}.app.collapsed .side .today{padding:4px 0 8px;text-align:center;font-size:11px}.app.collapsed .side .today .short{display:inline;width:auto}
@@ -108,16 +110,16 @@ export function registerGame(app: Hono) {
   const checkUpd = () => latestVersion().then(v => { upd = v.newer; }).catch(() => {});
   checkUpd(); setInterval(checkUpd, 6 * 3600e3).unref();
   const gpage = (title: string, s: Season, body: string, flash = '') => page(title, `${CSS}<div class="app"><script>try{if(localStorage.getItem('cym-menu')==='1')document.currentScript.parentNode.classList.add('collapsed')}catch(e){}</script><aside class="side">
-    <div class="today" title="Huidige speldatum"><span class="lbl">📅 ${nlDate(s.date)} ${s.date.slice(0, 4)}</span><span class="ico short">${nlDate(s.date)}</span></div>
+    <button type="button" class="tog" title="Menu in- of uitklappen" onclick="var a=this.closest('.app');a.classList.toggle('collapsed');try{localStorage.setItem('cym-menu',a.classList.contains('collapsed')?'1':'0')}catch(e){}"><span class="ico">⇤</span><span class="lbl">Inklappen</span></button>
     ${NAV.filter(n => !n[3] || s.manual).filter(n => n[0] !== '@ploeg' || s.focus).map(([href, label, tip]) => { const h = href === '@ploeg' ? `/spel/ploeg/${esc(s.focus!)}` : href;
       const [ico, ...txt] = label.split(' ');
       const badge = href === '/spel/postvak' ? unread(s) : '';
       return `<a href="${h}" title="${esc(txt.join(' '))}: ${esc(tip)}"><span class="ico">${ico}${badge}</span><span class="lbl">${txt.join(' ')}</span>${badge}</a>`; }).join('')}
     <a href="/spel/versie" class="ver" title="Versie en wat is nieuw${upd ? ': er is een nieuwere versie!' : ''}"><span class="ico">${upd ? '⬆️' : 'ℹ️'}</span><span class="lbl">v${VERSION}${upd ? ' · update' : ''}</span></a>
-    <button type="button" class="tog" title="Menu in- of uitklappen" onclick="var a=this.closest('.app');a.classList.toggle('collapsed');try{localStorage.setItem('cym-menu',a.classList.contains('collapsed')?'1':'0')}catch(e){}"><span class="ico">⇤</span><span class="lbl">Inklappen</span></button>
-    </aside><section class="mainc">${flash ? `<div class="act"><span class="t">${esc(flash)}</span></div>` : ''}${body}</section></div>`);
+    </aside><section class="mainc">${flash ? `<div class="act"><span class="t">${esc(flash)}</span></div>` : ''}${body}</section></div>`, headerBar(s));
   const contract = (s: Season) => { const r = s.db.prepare("SELECT value FROM game WHERE key = 'contract'").get() as any; return r ? JSON.parse(r.value) : null; };
   const gameKey = (s: Season, k: string) => (s.db.prepare('SELECT value FROM game WHERE key = ?').get(k) as any)?.value;
+  const headerBar = (s: Season) => `<div class="hbar"><span class="hdate" title="Huidige speldatum">📅 ${['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'][new Date(s.date + 'T12:00:00Z').getUTCDay()]} ${nlDate(s.date)} ${s.date.slice(0, 4)}</span>${advButtons(s)}</div>`;
   const advButtons = (s: Season) => `<form method="post" action="/spel/door" class="adv">
       ${s.date > '2027-12-31' ? '<span class="warn">Seizoen 2027 is voorbij. Fase 6 brengt het volgende seizoen.</span>' : s.manual ? '<button class="cta" name="modus" value="beslissing" title="Speel door tot je iets moet beslissen of tot na de volgende koers van je ploeg">Verder ▶</button>' : ''}<button name="dagen" value="1" title="Eén dag verder (slaat beslissingen over)">1 dag</button><button name="dagen" value="7" title="Een week verder (slaat beslissingen over)">1 week</button><button name="dagen" value="30" title="Een maand verder (slaat beslissingen over)">1 maand</button>
       <button name="tot" value="2027-12-31" class="alt" style="background:transparent;border:1px solid var(--acc);color:var(--acc)" onclick="return confirm('Het hele seizoen in één keer uitspelen? Je slaat dan alle beslissingen over.')">⏭ einde seizoen</button></form>`;
@@ -185,7 +187,7 @@ export function registerGame(app: Hono) {
     const msgs = s.db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT 5').all() as any[];
     const news = gazzetta(s, 5);
     const goals: Goal[] = k?.goals ?? [];
-    return `<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap"><h1 style="margin-bottom:6px">Buongiorno, ${esc(gameKey(s, 'manager') ?? 'manager')}</h1>${advButtons(s)}</div>
+    return `<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap"><h1 style="margin-bottom:6px">Buongiorno, ${esc(gameKey(s, 'manager') ?? 'manager')}</h1></div>
     <div class="dash">
       <div class="card c7"><div style="display:flex;align-items:center"><span class="shirt"></span><div><div style="font-size:22px;font-weight:700">${esc(t.name)}</div><div class="muted">UCI Continental · ${t.riders.length} renners · budget ${eur(k?.budget ?? 0)}</div></div></div>
         <div style="display:flex;align-items:baseline;gap:12px;margin-top:16px"><span class="huge">${pts}</span><span class="muted">UCI-punten dit seizoen</span></div>
@@ -206,7 +208,7 @@ export function registerGame(app: Hono) {
   function followDashboard(s: Season) {
     const recent = s.db.prepare(`SELECT r.id, r.name, r.class, r.country, r.end_date, w.id wid, w.full_name winner, w.nation wnat FROM races r JOIN race_state st ON st.race_id = r.id
       LEFT JOIN riders w ON w.id = st.winner_id WHERE st.status = 'verreden' ORDER BY r.end_date DESC LIMIT 12`).all() as any[];
-    return `<h1>Seizoen (volgmodus)</h1>${advButtons(s)}<table><tr><th>Datum</th><th>Koers</th><th>Winnaar</th></tr>${recent.map(r => `<tr><td>${nlDate(r.end_date)}</td><td>${flag(r.country)} <a href="/spel/koers/${esc(r.id)}">${esc(r.name)}</a></td><td>${r.wid ? rlink(r.wid, r.winner, r.wnat) : ''}</td></tr>`).join('')}</table>`;
+    return `<h1>Seizoen (volgmodus)</h1><table><tr><th>Datum</th><th>Koers</th><th>Winnaar</th></tr>${recent.map(r => `<tr><td>${nlDate(r.end_date)}</td><td>${flag(r.country)} <a href="/spel/koers/${esc(r.id)}">${esc(r.name)}</a></td><td>${r.wid ? rlink(r.wid, r.winner, r.wnat) : ''}</td></tr>`).join('')}</table>`;
   }
 
   /** Nieuws: winnaars van belangrijke koersen + alles van de eigen ploeg */
