@@ -15,7 +15,7 @@ interface Ctx { getSeason: () => Season | null; gpage: (t: string, s: Season, b:
 const CAT_NL: Record<string, string> = {
   sponsors: 'Sponsors', startgeld: 'Startgeld', prijzengeld: 'Prijzengeld', bonus: 'Sponsorbonussen', salarissen: 'Salarissen renners', staf: 'Staf',
   reizen: 'Reizen en hotels', inschrijving: 'Inschrijfgeld', materiaal: 'Materiaal', voertuigen: 'Voertuigen', verzekering: 'Verzekering', licentie: 'Licentie',
-  training: 'Trainingskampen', ontslag: 'Ontslagvergoedingen', afkoop: 'Afkoop sponsorcontracten', transfer: 'Transfers (afkoopsommen)',
+  training: 'Trainingskampen', ontslag: 'Ontslagvergoedingen', afkoop: 'Afkoop sponsorcontracten', transfer: 'Transfers (afkoopsommen)', zaakwaarnemer: 'Zaakwaarnemers', opleiding: 'Opleidingsvergoedingen', stagiaire: 'Stagiaires',
 };
 const stars = (q: number) => '★'.repeat(q) + '<span class="muted">' + '★'.repeat(5 - q) + '</span>';
 const DELEG: [string, string, string][] = [

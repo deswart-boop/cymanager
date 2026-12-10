@@ -20,6 +20,7 @@ import { offerInvitations, eligibleFor, needsInvite, getPlan, SELECT_LEAD } from
 import type { Tactic } from '../sim/types.ts';
 import { scoutDaily, decideOffers } from './scouting.ts';
 import { transferDaily } from './transfers.ts';
+import { ensureProspects, marketDaily, canRideFor } from './market.ts';
 import { autoRoles, getStagePlan, stagePlanToSim } from './manager.ts';
 import { developMonthly, snapshotStart } from './development.ts';
 import { reputation, logReputation } from './reputation.ts';
@@ -58,9 +59,11 @@ export class Season {
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000;');   // sneller, ook op een Docker-volume onder Windows
     this.db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));   // nieuwe tabellen ook in oudere saves
     fixOneDayTimeTrials(this.db);
-    for (const sql of ['ALTER TABLE staff ADD COLUMN parttime INTEGER NOT NULL DEFAULT 0']) { try { this.db.exec(sql); } catch { /* bestaat al */ } }
+    for (const sql of ['ALTER TABLE staff ADD COLUMN parttime INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE transfer_bids ADD COLUMN direct INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE contract_offers ADD COLUMN fee INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE contract_offers ADD COLUMN clause INTEGER']) { try { this.db.exec(sql); } catch { /* bestaat al */ } }
     const g = Object.fromEntries((this.db.prepare('SELECT key, value FROM game').all() as any[]).map(r => [r.key, r.value]));
     this.date = g.date ?? SEASON_START; this.seed = +g.seed; this.focus = g.focus_team ?? null;
+    if (g.seed && this.db.prepare('SELECT 1 FROM rider_state LIMIT 1').get()) ensureProspects(this.db, this.seed);   // v0.11: Italiaanse clubrenners
     this.manual = g.control === 'speler' && !!this.focus; this.phase = g.phase ?? 'spel';
     this.R = rng(hashSeed(`${this.seed}-${this.date}`));
     for (const row of this.db.prepare(`SELECT r.*, COALESCE(t.name, 'Zonder ploeg') team_name, COALESCE(t.class, 'FA') team_class FROM riders r LEFT JOIN teams t ON t.id = r.team_id`).all() as any[]) {
@@ -150,7 +153,7 @@ export class Season {
     if (this.entries.has(race.id) || cls === 'NC') return;
     const { teams: field } = fieldSize(cls, race.id, !!race.is_stage_race);
     const chosen = new Map<string, string>();
-    const all = [...this.teams.values()].filter(t => t.riders.length >= 6 && !(this.manual && t.id === this.focus));
+    const all = [...this.teams.values()].filter(t => t.class !== 'CLUB' && t.riders.length >= 6 && !(this.manual && t.id === this.focus));
     const raceCont = continentOf(race.country);
     const interest = (t: Team) => {
       const base = t.class === 'WT' ? (/Pro/.test(cls) ? 0.65 : 0.25) : t.class === 'PRT' ? (/Pro/.test(cls) ? 0.9 : 0.6) : (/\.1$/.test(cls) ? 0.55 : 0.85);
@@ -240,7 +243,7 @@ export class Season {
     const race = spec.race; const imp = importance(race.class, race.id);
     const t = this.teams.get(teamId)!;
     const progress = Math.max(0.1, daysBetween(SEASON_START, race.start_date) / 300);
-    const pool = t.riders.filter(id => this.available(id, race.start_date));
+    const pool = t.riders.filter(id => this.available(id, race.start_date) && (!this.manual || teamId !== this.focus || canRideFor(this, id, spec)));
     if (pool.length < 4) return [];
     const fits = pool.map(id => this.fit(id, spec));
     const meanFit = fits.reduce((a, b) => a + b, 0) / fits.length;
@@ -291,7 +294,7 @@ export class Season {
     const race = spec.race;
     const plan = getPlan(this, race.id);
     if (plan && plan.by === 'speler') {
-      const ok = plan.riders.filter((id: number) => this.available(id, race.start_date));
+      const ok = plan.riders.filter((id: number) => this.riders.get(id)?.teamId === this.focus && this.available(id, race.start_date) && canRideFor(this, id, spec));
       const out = plan.riders.filter((id: number) => !ok.includes(id));
       if (out.length) {
         const fill = this.selectRiders(spec, this.focus!, n).filter(id => !ok.includes(id)).slice(0, Math.max(0, Math.min(n, 4) - ok.length));
@@ -313,7 +316,7 @@ export class Season {
     const race = spec.race;
     let startlist: { id: number; team: string }[] = [];
     if (race.class === 'NC') {
-      const cands = [...this.riders.values()].filter(r => r.nation === race.country && r.teamClass !== 'FA' && this.available(r.id, race.start_date));
+      const cands = [...this.riders.values()].filter(r => r.nation === race.country && r.teamClass !== 'FA' && r.teamClass !== 'CLUB' && this.available(r.id, race.start_date));
       cands.sort((a, b) => b.avg - a.avg);
       startlist = cands.slice(0, 150).map(r => ({ id: r.id, team: r.teamId }));
     } else {
@@ -533,7 +536,7 @@ export class Season {
       if (d.slice(8) === '01' && d.slice(5, 7) !== '01') { if (this.manual) snapshotStart(this, d); developMonthly(this, d); }
       if (this.manual) {
         if (d.slice(8) === '01') { logReputation(this, d); monthlyFinances(this, d); if (delegationMode(this.db, 'programma') === 'automatisch') autoProgram(this); }
-        expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d); scoutDaily(this, d); decideOffers(this, d); transferDaily(this, d);
+        expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d); scoutDaily(this, d); decideOffers(this, d); transferDaily(this, d); marketDaily(this, d);
       }
       this.daily(d);
       this.date = addDays(d, 1);

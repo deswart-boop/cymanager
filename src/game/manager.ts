@@ -2,6 +2,7 @@
  * Alles rond de speler (manager): aanbiedingen, contract en doelen, uitnodigingen en aanmeldingen,
  * voorgesteld programma, selectie en tactiek.
  */
+import { canRideFor } from './market.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { rng, hashSeed, addDays, daysBetween, type Rng } from '../import/util.ts';
 import type { Season } from './season.ts';
@@ -221,6 +222,8 @@ export function savePlan(s: Season, raceId: string, riderIds: number[], tactic: 
   const spec = s.specById.get(raceId)!;
   const n = fieldSize(spec.race.class, spec.race.id, !!spec.race.is_stage_race).perTeam;
   const ids = riderIds.filter(id => s.riders.get(id)?.teamId === s.focus);
+  const bad = ids.filter(id => !canRideFor(s, id, spec));
+  if (bad.length) return `${bad.map(id => s.riders.get(id)!.name).join(', ')} mag niet starten (stagiaires rijden alleen .1- en .2-koersen; renners op stage elders zijn er niet)`;
   if (ids.length > n) return `je hebt ${ids.length} renners gekozen, maar de organisatie laat er maximaal ${n} per ploeg toe`;
   if (ids.length < 4) return `kies minstens 4 renners (maximaal ${n})`;
   const rl = ids.map(id => roles[id] ?? (id === kopman ? 'kopman' : id === sprinter ? 'sprinter' : 'knecht'));

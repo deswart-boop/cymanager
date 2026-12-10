@@ -240,3 +240,10 @@ CREATE TABLE IF NOT EXISTS transfer_bids (
   made TEXT NOT NULL, expires TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open'   -- open | verkocht | geweigerd | verlopen | getekend
 );
 CREATE TABLE IF NOT EXISTS leaving (rider_id INTEGER PRIMARY KEY, team_id TEXT NOT NULL, date TEXT NOT NULL, fee INTEGER NOT NULL DEFAULT 0);
+
+-- v0.11: transfermarkt en stagiaires
+CREATE TABLE IF NOT EXISTS buyout_clause (rider_id INTEGER PRIMARY KEY, amount INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS stagiaires (rider_id INTEGER PRIMARY KEY, club_id TEXT, since TEXT);
+CREATE TABLE IF NOT EXISTS stage_away (rider_id INTEGER PRIMARY KEY, team_id TEXT, from_date TEXT, to_date TEXT, asked TEXT, status TEXT);   -- gevraagd | akkoord | geweigerd | verlopen
+CREATE TABLE IF NOT EXISTS released (rider_id INTEGER PRIMARY KEY, team_id TEXT, date TEXT);   -- profs die gratis weg mogen (Continental-venster)
+CREATE TABLE IF NOT EXISTS prospect_known (rider_id INTEGER PRIMARY KEY, date TEXT);           -- clubrenners die je scout heeft gevonden

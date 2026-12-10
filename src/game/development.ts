@@ -6,6 +6,7 @@
 import { rng, hashSeed, clamp } from '../import/util.ts';
 import type { Season } from './season.ts';
 import { staffQ } from './economy.ts';
+import { devBoost } from './market.ts';
 
 export const KEYS = ['flat', 'cobble', 'hill', 'mountain', 'sprint', 'leadout', 'tt_long', 'tt_short', 'prologue', 'gc', 'oneday'] as const;
 export const FOCUS: Record<string, [string, string[]]> = {
@@ -13,7 +14,7 @@ export const FOCUS: Record<string, [string, string[]]> = {
   sprint: ['Sprint', ['sprint', 'leadout']], kasseien: ['Kasseien en klassiekers', ['cobble', 'oneday', 'flat']], heuvels: ['Heuvels en punch', ['hill', 'oneday']],
 };
 const EXPLOSIVE = new Set(['sprint', 'prologue', 'hill', 'leadout']);
-const TRAIN: Record<string, number> = { WT: 1.25, PRT: 1.1, CT: 0.95, FA: 0.7 };
+const TRAIN: Record<string, number> = { WT: 1.25, PRT: 1.1, CT: 0.95, CLUB: 0.85, FA: 0.7 };
 
 export function focusOf(s: Season, id: number) { return (s.db.prepare('SELECT focus FROM training_focus WHERE rider_id = ?').get(id) as any)?.focus ?? 'algemeen'; }
 export function setFocus(s: Season, id: number, focus: string) {
@@ -40,6 +41,7 @@ export function developMonthly(s: Season, date: string) {
     // trainingsfactor
     let train = mine ? 0.9 + trainerQ / 250 : TRAIN[row.cls] ?? 1;
     if (camped.has(row.id)) train *= 1.2;
+    if (mine) train *= devBoost(s, row.id, date);   // stagiaire, of op stage bij een grotere ploeg
     const expected = Math.max(1, (st.target_days || 55) * (month - 1) / 12);
     const racing = month <= 2 ? 1 : 0.7 + 0.3 * Math.min(1.2, st.race_days / expected);
     const injured = st.injury_until && st.injury_until >= addMonths(date, -1) && st.injury && !/ziek/.test(st.injury) ? 0.5 : 1;

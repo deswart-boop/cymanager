@@ -1,5 +1,18 @@
 # Wat is nieuw
 
+## 0.11.0
+- Transferperiodes volgens de UCI: grotere ploegen tonen vanaf juni interesse in aflopende contracten; overnamebiedingen vanaf 1 augustus
+- Registratieperiode 1–15 augustus: een grotere ploeg kan een renner meteen meenemen (hogere afkoopsom); daarna geldt een bod voor volgend seizoen
+- Realistischere afkoopsommen: ongeveer één jaarsalaris per resterend contractjaar, plus een toeslag voor niveau en talent
+- Afkoopclausule bij tekenen, verlengen of overnemen: een hoge clausule beschermt je maar kost salaris; een bod op of boven de clausule kun je niet weigeren, een bod eronder weiger je zonder morrende renner
+- Zaakwaarnemer: 5% van het eerste jaarsalaris bij elke nieuwe renner
+- Opleidingsvergoeding: € 2.000 als een van jouw renners naar een WorldTeam gaat
+- Continental-venster 1 juni – 15 juli: renners van andere Continental-ploegen overnemen (afkoopsom + salaris, met bedenktijd), en profs die hun WorldTeam of ProTeam gratis laat gaan
+- Stagiaires: je scout zoekt beloften bij Italiaanse clubs (Scouting → Beloften zoeken); vanaf 1 augustus max. 2 stagiaires, alleen in .1- en .2-koersen, ze tellen niet mee voor de 16 en groeien sneller; bied een neoprofcontract aan om ze te houden
+- Grotere ploegen kunnen jouw talenten als stagiaire vragen: goed voor zijn ontwikkeling en jullie aanzien, maar hij mist jullie koersen en ze leren hem kennen
+- Transfermarkt-overzicht op de scoutingpagina: periodes, profs die gratis weg mogen, jouw overnamebiedingen, biedingen op jouw renners
+- De clubrenners zijn voorlopig gegenereerd; echte namen volgen via een import
+
 ## 0.10.0
 - Contractaanbod met bedenktijd (3–10 dagen): zichtbaar in de ploeg, bij vrije renners en op de rennerspagina; intrekken kan; antwoord (getekend, tegenvoorstel, nee) in het postvak
 - Advies van je staf bij contracten (ploegleider bij eigen renners, scout bij vrije renners): wat te bieden, of hij past, budget
