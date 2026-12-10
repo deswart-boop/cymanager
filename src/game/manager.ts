@@ -3,6 +3,7 @@
  * voorgesteld programma, selectie en tactiek.
  */
 import { canRideFor } from './market.ts';
+import { nlD } from './scouting.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { rng, hashSeed, addDays, daysBetween, type Rng } from '../import/util.ts';
 import type { Season } from './season.ts';
@@ -139,7 +140,7 @@ export function offerInvitations(s: Season, date: string) {
     if (s.R.next() > p) continue;
     const deadline = addDays(spec.race.start_date, -DEADLINE_LEAD);
     s.db.prepare("INSERT INTO player_requests (race_id, kind, status, created, deadline) VALUES (?, 'uitnodiging', 'uitgenodigd', ?, ?)").run(spec.race.id, date, deadline);
-    s.message('uitnodiging', `Uitnodiging: ${spec.race.name}`, `De organisatie van ${spec.race.name} (${spec.race.class}, ${spec.race.start_date}) biedt jullie een wildcard aan. Reageer uiterlijk ${deadline}.`, spec.race.id);
+    s.message('uitnodiging', `Uitnodiging: ${spec.race.name}`, `De organisatie van ${spec.race.name} (${spec.race.class}, ${nlD(spec.race.start_date)}) biedt jullie een wildcard aan. Reageer uiterlijk ${nlD(deadline)}.`, spec.race.id);
   }
 }
 
@@ -263,6 +264,12 @@ export function pendingDecisions(s: Season) {
   }
   for (const o of s.db.prepare("SELECT id, slot, brand, expires FROM sponsors WHERE status = 'aanbod' ORDER BY expires").all() as any[])
     out.push({ kind: 'sponsor', raceId: String(o.id), title: `Sponsoraanbod ${o.brand}`, due: o.expires });
+  if ((s.db.prepare("SELECT mode FROM delegation WHERE task = 'contracten'").get() as any)?.mode !== 'automatisch') {
+    for (const b of s.db.prepare("SELECT * FROM transfer_bids WHERE status = 'open'").all() as any[])
+      out.push({ kind: 'renner', raceId: String(b.rider_id), title: b.fee ? `Bod op ${s.riders.get(b.rider_id)?.name}` : `${s.riders.get(b.rider_id)?.name}: contract loopt af`, due: b.expires });
+    for (const q of s.db.prepare("SELECT * FROM stage_away WHERE status = 'gevraagd'").all() as any[])
+      out.push({ kind: 'renner', raceId: String(q.rider_id), title: `Stageverzoek ${s.riders.get(q.rider_id)?.name}`, due: addDays(q.asked, 7) });
+  }
   return out.sort((a, b) => a.due.localeCompare(b.due));
 }
 

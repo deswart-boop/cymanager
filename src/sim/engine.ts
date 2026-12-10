@@ -209,7 +209,8 @@ function simulateRoad(spec: StageSpec, riders: SimRider[], opts: StageOptions, R
     if (kind === 'sprint' && alive.some(r => r.r.sprint > 80 && tac(r) !== 'vlucht')) ps *= 0.6;
     // jagen: hoeveel (vlakke) kracht hebben de ploegen die voor de sprint rijden nog in het peloton?
     let chase = 0;
-    for (const team of new Set(alive.filter(r => tac(r) === 'sprint' || tac(r) === 'controle').map(r => r.teamId))) {
+    const aheadTeams = new Set(breakAlive.map(r => r.teamId));   // een ploeg met een renner vooraan jaagt niet
+    for (const team of new Set(alive.filter(r => (tac(r) === 'sprint' || tac(r) === 'controle') && !aheadTeams.has(r.teamId)).map(r => r.teamId))) {
       const men = alive.filter(r => r.teamId === team && !breakIds.has(r.id) && (!hasRoles.has(team) || r.role === 'knecht' || r.role === 'leadout' || r.role === 'vrij'));
       chase += Math.min(1.5, men.reduce((a, r) => a + r.r.flat / 75, 0) / 4);   // ±4 goede rouleurs = één volwaardige jagende ploeg
     }
@@ -220,7 +221,11 @@ function simulateRoad(spec: StageSpec, riders: SimRider[], opts: StageOptions, R
     if (breakAlive.some(r => gcGap(r.id) < 300)) ps *= 0.25;   // klassementsploegen jagen
     survives = R.next() < clamp(ps, 0.01, 0.75);
   }
-  const chaseTeams = [...new Set(expected.slice(0, 6).map(e => e.r.teamId))].slice(0, 3);
+  // wie jaagt er (voor het verslag)? Eerst ploegen die echt voor de sprint/controle rijden, anders ploegen van favorieten; nooit een ploeg met iemand vooraan
+  const ahead = new Set(breakAlive.map(r => r.teamId));
+  const notChasing = (t: string) => ahead.has(t) || alive.some(r => r.teamId === t && (tac(r) === 'vlucht' || tac(r) === 'aanvallen'));
+  const realChasers = [...new Set(alive.filter(r => (tac(r) === 'sprint' || tac(r) === 'controle') && !ahead.has(r.teamId)).map(r => r.teamId))];
+  const chaseTeams = [...new Set([...realChasers, ...expected.map(e => e.r.teamId).filter(t => !notChasing(t))])].slice(0, 3);
   if (breakAlive.length) ev.push({ t: 'chase', km: Math.round(D * R.range(0.45, 0.7)), teams: chaseTeams });
 
   // ---------------- Selectie in het peloton

@@ -9,7 +9,7 @@ import { rng, hashSeed, addDays } from '../import/util.ts';
 import type { Season } from './season.ts';
 import { book } from './economy.ts';
 import { riderRow, seasonPerf, nlD } from './scouting.ts';
-import { marketValue, clauseOf, moveRider, inWindow, DIRECT_WINDOW, INTEREST_FROM, TRAINING_COMP, mk } from './market.ts';
+import { marketValue, clauseOf, moveRider, inWindow, DIRECT_WINDOW, INTEREST_FROM, TRAINING_COMP, mk, setAnswerBid } from './market.ts';
 
 export const TRANSFER_OPEN = '2027-08-01';
 const eur = (n: number) => `€ ${Math.round(n).toLocaleString('nl-NL')}`;
@@ -115,3 +115,5 @@ export function answerBid(s: Season, bidId: number, sell: boolean, forced = fals
   s.message('transfer', `${r?.name} is teleurgesteld`, `Je weigerde het bod van ${team?.name}. ${r?.name} baalt er even van (iets mindere vorm) en wil een paar weken niet over een nieuw contract praten.`, `renner:${b.rider_id}`);
   return null;
 }
+
+setAnswerBid(answerBid);

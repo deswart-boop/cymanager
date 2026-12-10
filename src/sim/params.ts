@@ -6,7 +6,7 @@ export const P = {
   /** Spreiding in de finale (ratingpunten) */
   sigmaFinish: 5,
   /** Extra spreiding in kleinere koersen (.1 / .2): minder controle, meer verrassingen */
-  smallRaceNoise: 2,
+  smallRaceNoise: 5,
   /** Spreiding tijdrit (fractie van snelheid) */
   sigmaTT: 0.009,
   /** Fractie van het peloton die bij de finale nog vooraan zit, per profiel 1..5 */
@@ -17,7 +17,7 @@ export const P = {
   /** Kans dat de vlucht standhoudt, per profiel (basis) */
   breakSurvive: [0, 0.06, 0.18, 0.14, 0.30, 0.24],
   /** Kleine koersen (.2/.1) — vluchten halen het vaker */
-  breakSmallRaceBonus: 0.06,
+  breakSmallRaceBonus: 0.12,
   /** Eendagskoersen: aandeel van de eendagsrating in de selectie */
   onedayWeight: 0.30,
   /** Seconden achterstand per ratingpunt tekort, per profiel 1..5 */

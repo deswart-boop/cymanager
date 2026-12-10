@@ -14,7 +14,7 @@ export const FOCUS: Record<string, [string, string[]]> = {
   sprint: ['Sprint', ['sprint', 'leadout']], kasseien: ['Kasseien en klassiekers', ['cobble', 'oneday', 'flat']], heuvels: ['Heuvels en punch', ['hill', 'oneday']],
 };
 const EXPLOSIVE = new Set(['sprint', 'prologue', 'hill', 'leadout']);
-const TRAIN: Record<string, number> = { WT: 1.25, PRT: 1.1, CT: 0.95, CLUB: 0.85, FA: 0.7 };
+const TRAIN: Record<string, number> = { WT: 1.25, PRT: 1.1, CT: 0.95, CLUB: 0.85, LOC: 0.8, FA: 0.7 };
 
 export function focusOf(s: Season, id: number) { return (s.db.prepare('SELECT focus FROM training_focus WHERE rider_id = ?').get(id) as any)?.focus ?? 'algemeen'; }
 export function setFocus(s: Season, id: number, focus: string) {

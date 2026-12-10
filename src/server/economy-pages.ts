@@ -2,6 +2,7 @@
  * Fase 5-pagina's: financiën, sponsors, staf (+ markt, delegeren, trainingskamp).
  */
 import type { Hono } from 'hono';
+import { roomCard } from './market-ui.ts';
 import { esc, flag, eur } from './ui.ts';
 import type { Season } from '../game/season.ts';
 import {
@@ -21,6 +22,7 @@ const stars = (q: number) => '★'.repeat(q) + '<span class="muted">' + '★'.re
 const DELEG: [string, string, string][] = [
   ['selectie', 'Selectie en tactiek', 'automatisch: de ploegleider kiest selectie en tactiek, de klok stopt niet meer · voorstel: de klok stopt, het voorstel staat klaar'],
   ['programma', 'Koersprogramma (.1 en .2)', 'automatisch: de ploegleider meldt de ploeg elke maand aan voor koersen · uitnodigingen beantwoord je altijd zelf'],
+  ['contracten', 'Biedingen en stageverzoeken', 'automatisch: de ploegleider verkoopt als een bod ruim boven de marktwaarde ligt en weigert anders, en laat talenten op stage gaan · de klok stopt er niet meer voor'],
   ['sponsors', 'Materiaalsponsors', 'automatisch: de commercieel medewerker accepteert betere aanbiedingen zelf · voorstel: je krijgt zijn advies erbij'],
 ];
 
@@ -47,6 +49,7 @@ export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
       <div class="card c4"><h3>Uitgaven</h3><table>${exp.reverse().map(x => `<tr><td>${CAT_NL[x.category] ?? x.category}</td><td class="num">${eur(-x.a)}</td></tr>`).join('') || '<tr><td class="muted">Nog niets</td></tr>'}</table></div>
       <div class="card c7"><h3>Per maand</h3><table><tr><th>Maand</th><th>Inkomsten</th><th></th><th>Uitgaven</th><th class="num">Kas</th></tr>${months.map(m => { run += m.i + m.u;
         return `<tr><td>${m.m}</td><td class="num ok">${eur(m.i)}</td><td style="width:40%"><div class="bar"><i class="ok" style="width:${100 * m.i / max}%"></i></div><div class="bar"><i style="width:${-100 * m.u / max}%;background:#ff7a7a"></i></div></td><td class="num">${eur(-m.u)}</td><td class="num">${eur(run)}</td></tr>`; }).join('')}</table></div>
+      ${roomCard(s, 'c12')}
       <div class="card c5"><h3>Begroting van het bestuur</h3><table>${planned.map(([l, v]) => `<tr><td>${l}</td><td class="num">${eur(v ?? 0)}</td></tr>`).join('')}<tr><td><b>Totaal</b></td><td class="num"><b>${eur(b.total ?? k.budget)}</b></td></tr></table>
         <p class="muted" style="font-size:12px">Prijzengeld volgens de UCI-schaal 2026 (bv. winnaar van een 1.2-koers € 2.425, van een rit in een 2.2 € 1.205). Bij rittenkoersen vanaf .1 betaalt de organisator de hotels.</p></div>
       <div class="card c12"><h3>Grootboek (laatste 80)</h3><table><tr><th>Datum</th><th>Post</th><th>Omschrijving</th><th class="num">Bedrag</th></tr>${ledger.map(l => `<tr><td>${nlDate(l.date)}</td><td>${CAT_NL[l.category] ?? l.category}</td><td>${l.race_id ? `<a href="/spel/koers/${esc(l.race_id)}">${esc(l.description)}</a>` : esc(l.description)}</td><td class="num ${l.amount > 0 ? 'ok' : ''}">${eur(l.amount)}</td></tr>`).join('')}</table></div>
@@ -73,7 +76,7 @@ export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
       ${(['hoofd', 'co', 'fiets', 'onderdelen', 'banden', 'kleding', 'helm', 'voeding'] as Slot[]).map(row).join('')}${extraCo.map(x => `<tr><td>Co-sponsor</td><td><b>${esc(x.brand)}</b></td><td></td><td class="num">${eur(x.cash)}</td><td></td><td>t/m ${x.until}</td><td></td></tr>`).join('')}</table></div>
       <div class="card c4"><h3>Wat doet materiaal?</h3><ul class="list" style="font-size:13px"><li><b>Fiets</b> – tijdrijden en klimmen</li><li><b>Groepset & wielen</b> – tijdrijden, vlak</li><li><b>Banden</b> – minder lekke banden en pech</li>
         <li><b>Kleding</b> – een beetje aerodynamica</li><li><b>Helmen</b> – aerodynamica in de tijdrit, minder zware gevolgen bij een val</li><li><b>Voeding</b> – sneller herstel</li></ul><p class="muted" style="font-size:12px">Zonder sponsor koop je het zelf in (basismateriaal ★★). Een topmerk scheelt tot ±2 ratingpunten in een tijdrit.</p></div>
-      <div class="card c12"><h3>Aanbiedingen</h3>${offers.length ? `<table><tr><th>Plek</th><th>Merk</th><th>Kwaliteit</th><th class="num">Geld/jaar</th><th class="num">Materiaal/jaar</th><th>Contract</th><th>Geldig tot</th><th class="num" title="Wat het kost om je huidige contract op deze plek op te zeggen (50% van de resterende waarde)">Afkoop</th><th>Advies</th><th></th></tr>${offers.map(o => { const bo = buyoutCost(s, o.slot); return `<tr><td>${SLOT_NL[o.slot as Slot]}</td><td><b>${esc(o.brand)}</b></td><td>${stars(o.quality)}</td>
+      <div class="card c12" id="aanbod"><h3>Aanbiedingen</h3>${offers.length ? `<table><tr><th>Plek</th><th>Merk</th><th>Kwaliteit</th><th class="num">Geld/jaar</th><th class="num">Materiaal/jaar</th><th>Contract</th><th>Geldig tot</th><th class="num" title="Wat het kost om je huidige contract op deze plek op te zeggen (50% van de resterende waarde)">Afkoop</th><th>Advies</th><th></th></tr>${offers.map(o => { const bo = buyoutCost(s, o.slot); return `<tr><td>${SLOT_NL[o.slot as Slot]}</td><td><b>${esc(o.brand)}</b></td><td>${stars(o.quality)}</td>
         <td class="num">${o.cash ? eur(o.cash) : ''}</td><td class="num">${o.material ? eur(o.material) : ''}</td><td>t/m ${o.until}</td><td>${nlDate(o.expires)}</td><td class="num">${bo.cost ? `<span class="warn" title="Contract met ${esc(bo.current.brand)} loopt t/m ${bo.current.until}">${eur(bo.cost)}</span>` : '–'}</td><td class="muted" style="font-size:12px;white-space:normal">${esc(o.advice ?? '—')}</td>
         <td><form method="post" action="/spel/sponsor/${o.id}" style="display:flex;gap:6px"${bo.cost ? ` onsubmit="return event.submitter.value!=='ja'||confirm('Contract met ${esc(bo.current.brand)} opzeggen kost ${eur(bo.cost)}. Doorgaan?')"` : ''}><button name="a" value="ja">Accepteren</button><button name="a" value="nee" style="background:transparent;border:1px solid var(--acc);color:var(--acc)">Afwijzen</button></form></td></tr>`; }).join('')}</table>`
         : '<p class="muted">Geen openstaande aanbiedingen. Nieuwe aanbiedingen komen in je postvak.</p>'}</div>

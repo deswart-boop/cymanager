@@ -1,5 +1,20 @@
 # Wat is nieuw
 
+## 0.11.2
+- Contracten voor 2028: vanaf 1 augustus teken je renners van andere ploegen voor volgend seizoen – zonder afkoopsom als hun contract afloopt, anders met afkoopsom. Andere ploegen willen ze ook: hoe later, hoe groter de kans dat hij al elders tekende. Nieuw blok "Komt in 2028" op de Ploeg-pagina
+- Salarisruimte voor dit seizoen en 2028 op Ploeg, Financiën en Bestuur, en bij elk contractformulier ("na dit aanbod: …")
+- Vertrouwen van het bestuur: zakt als de salarissen boven het rennersbudget liggen; bij zeer laag vertrouwen keurt het bestuur geen nieuwe contracten goed
+- Verzoek aan het bestuur om meer salarisruimte (1× per 2 maanden): ja, ja met voorwaarde, deels of nee
+- De klok stopt bij biedingen op je renners, stageverzoeken, interesse in aflopende contracten (bij binnenkomst en op de laatste dag) en bij antwoorden op je eigen aanbiedingen. Nieuw te delegeren: "Biedingen en stageverzoeken". Ze staan ook onder "Actie nodig"
+- Potentie van eigen renners is nu een inschatting van de trainer; met een scoutrapport (ook voor eigen renners) wordt het ±2. Rapport als tekst en tabel: type, plafond, piekleeftijd, sterke en zwakke punten, advies. Na ± 6 maanden veroudert een rapport
+- Lokale en nationale ploegen vullen kleine koersen aan: van ± 40 afgelaste koersen per seizoen naar een handvol
+- Toppers van WorldTeams en ProTeams rijden .1/.2-koersen alleen nog als opbouw (vroeg seizoen of vlak voor een doel in de klassieke wielerlanden); verder stuurt de ploeg een B-ploeg
+- UCI-punten ploegentijdrit: de punten van een plaats gaan naar de ploeg en worden verdeeld over de finishers (UCI 2.10.008); al verreden ploegentijdritten worden bij het laden herberekend
+- Achtervolging: in het verslag jagen alleen ploegen die echt jagen, nooit een ploeg met een renner in de vlucht; zo'n ploeg jaagt ook in de simulatie niet meer. Extra zin als jouw renner vooraan zit
+- Kleine koersen geijkt: meer verrassingen in .1/.2 (verwachte kans van de winnaar 8% = echte 8%, was 26% tegen 13%); grote koersen ongewijzigd
+- Postvak staat direct onder Vandaag; knoppen in het Postvak voor berichten waar nog iets mee moet ("Bekijk aanbod", "Reageren", "Beslissen"); sponsorberichten springen naar de aanbiedingen
+- Renners mogen starten op de dag dat hun rust afloopt; data in berichten in gewone notatie
+
 ## 0.11.1
 - Seizoensrapport met een apart tabblad voor je eigen ploeg: koersen, zeges, UCI-punten en plek (Continental en Italië), aanzien, renners met hun seizoen en ontwikkeling, alle overwinningen, eindklasseringen, .Pro/WorldTour-koersen, financiën
 - De rest van het rapport staat onder het tabblad Wielerwereld

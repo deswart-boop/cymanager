@@ -88,7 +88,8 @@ export function stageReport(res: StageResult, ctx: ReportContext): string[] {
     out.push(`Pech voor ${who(m.rider)}: materiaalpech op ${Math.round(s.distance - m.km)} km van de finish kostte ${fmtGap(m.lost)}.`);
 
   const ch = ev('chase')[0];
-  if (ch && br) out.push(pick([`Vanaf halfkoers namen ${list(ch.teams.map(teamName))} de achtervolging op zich.`, `${list(ch.teams.map(teamName))} ${ch.teams.length > 1 ? 'zetten' : 'zette'} de achtervolging in.`]));
+  if (ch && br && ch.teams.length) out.push(pick([`Vanaf halfkoers namen ${list(ch.teams.map(teamName))} de achtervolging op zich.`, `${list(ch.teams.map(teamName))} ${ch.teams.length > 1 ? 'zetten' : 'zette'} de achtervolging in.`]));
+  if (br && ctx.focusTeamId && br.riders.some((id: number) => isFocus(id))) out.push(pick(['Jouw ploeg hield zich koest in het peloton en ontregelde waar het kon.', 'Achter in het peloton hield jouw ploeg zich gedeisd: er werd niet meegejaagd op de eigen vluchter.', 'Jouw ploeg zat in het peloton op de rem en liet het werk aan anderen.']));
 
   const split = ev('split')[0];
   const fin = ev('finish')[0];

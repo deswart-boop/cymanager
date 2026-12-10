@@ -6,7 +6,7 @@ export const eur = (n: number) => '€ ' + Math.round(n).toLocaleString('nl-NL')
 export const age = (b?: string | null) => b ? Math.floor((Date.parse('2027-01-01') - Date.parse(b)) / 31557600000) : '';
 export const PROFILE = ['', 'Vlak', 'Heuvelachtig, vlakke finish', 'Heuvelachtig, aankomst bergop', 'Bergen, vlakke finish', 'Bergen, aankomst bergop'];
 export const KIND: Record<string, string> = { road: 'Wegrit', itt: 'Tijdrit', ttt: 'Ploegentijdrit', prologue: 'Proloog' };
-export const CLASS: Record<string, string> = { CLUB: 'Club (beloften)', WT: 'WorldTour', PRT: 'ProTeam', CT: 'Continental' };
+export const CLASS: Record<string, string> = { CLUB: 'Club (beloften)', LOC: 'Lokale/nationale selectie', WT: 'WorldTour', PRT: 'ProTeam', CT: 'Continental' };
 
 export const rcell = (v: number) => {
   const h = v >= 85 ? 'r5' : v >= 75 ? 'r4' : v >= 65 ? 'r3' : v >= 50 ? 'r2' : 'r1';

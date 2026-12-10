@@ -36,6 +36,30 @@ const UCI_STAGE: Record<string, number[]> = {
 };
 const GT = /giro-d-italia|tour-de-france|vuelta-a-espana/;
 
+/** Ploegentijdrit (UCI art. 2.10.008): de punten van een plaats gaan naar de ploeg en worden gelijk verdeeld
+ *  over de renners van die ploeg die finishen, naar boven afgerond. `rows` = finishers in volgorde. */
+export function tttSplit(rows: { riderId: number; teamId: string }[], table: number[], mult = 1) {
+  const order: string[] = []; const members = new Map<string, number[]>();
+  for (const r of rows) { if (!members.has(r.teamId)) { members.set(r.teamId, []); order.push(r.teamId); } members.get(r.teamId)!.push(r.riderId); }
+  const out = new Map<number, number>();
+  order.slice(0, table.length).forEach((tm, k) => { const ids = members.get(tm)!; const each = Math.ceil(table[k] * mult / ids.length); for (const id of ids) out.set(id, each); });
+  return out;
+}
+/** UCI-punten voor één rit van een rittenkoers */
+export function stageUci(cls: string, raceId: string, kind: string, rows: { riderId: number; teamId: string }[]) {
+  const table = UCI_STAGE[cls]; if (!table) return new Map<number, number>();
+  const mult = GT.test(raceId) ? 3 : 1;
+  if (kind === 'ttt') return tttSplit(rows, table, mult);
+  return new Map(rows.slice(0, table.length).map((r, k) => [r.riderId, table[k] * mult] as [number, number]));
+}
+/** UCI-punten voor de uitslag van een eendagskoers of het eindklassement */
+export function finalUci(cls: string, raceId: string, oneDay: boolean, kind: string, rows: { riderId: number; teamId: string }[]) {
+  const table = oneDay ? UCI_ONEDAY[cls] : UCI_GC[cls]; if (!table) return new Map<number, number>();
+  const mult = !oneDay && GT.test(raceId) ? 2.2 : 1;
+  if (oneDay && kind === 'ttt') return tttSplit(rows, table, mult);
+  return new Map(rows.slice(0, table.length).map((r, k) => [r.riderId, Math.round(table[k] * mult)] as [number, number]));
+}
+
 const PTS_FLAT = [50, 30, 20, 18, 16, 14, 12, 10, 8, 7, 6, 5, 4, 3, 2];
 const PTS_HILLY = [30, 25, 22, 19, 17, 15, 13, 11, 9, 7, 6, 5, 4, 3, 2];
 const PTS_MOUNTAIN = [20, 17, 15, 13, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
@@ -108,7 +132,7 @@ export class RaceSim {
     const perTeam = new Map<string, number[]>();
     for (const r of ok) { const tm = byId.get(r.riderId)!.teamId; (perTeam.get(tm) ?? perTeam.set(tm, []).get(tm)!).push(r.time); }
     for (const [tm, ts] of perTeam) if (ts.length >= 3) this.teamTime[tm] = (this.teamTime[tm] ?? 0) + ts.slice(0, 3).reduce((a, b) => a + b, 0);
-    if (!oneDay) (UCI_STAGE[input.class] ?? []).forEach((v, k) => ok[k] && addUci(ok[k].riderId, GT.test(input.id) ? v * 3 : v));
+    if (!oneDay) for (const [id, v] of stageUci(input.class, input.id, spec.kind, ok.map(r => ({ riderId: r.riderId, teamId: byId.get(r.riderId)!.teamId })))) addUci(id, v);
     this.gcAfter.push(Object.entries(this.gcTime).map(([id, value]) => ({ riderId: +id, value })).filter(x => !out.has(x.riderId)).sort((a, b) => a.value - b.value));   // volledig: AK na elke rit
     const load = spec.kind !== 'road' ? 0.035 : [0, 0.03, 0.05, 0.06, 0.09, 0.11][spec.profile] ?? 0.05;
     for (const r of this.riders) {
@@ -134,11 +158,9 @@ export class RaceSim {
   result(): RaceResult {
     const st = this.standings();
     const uci = new Map(Object.entries(this.uci).map(([k, v]) => [+k, v]));
-    const table = this.oneDay ? UCI_ONEDAY[this.input.class] : UCI_GC[this.input.class];
-    if (table) {
-      const mult = !this.oneDay && GT.test(this.input.id) ? 2.2 : 1;
-      (this.oneDay ? this.stages[0].rows.filter(r => r.status === 'ok') : st.gc).slice(0, table.length).forEach((r, k) => uci.set(r.riderId, (uci.get(r.riderId) ?? 0) + Math.round(table[k] * mult)));
-    }
+    const team = new Map(this.riders.map(r => [r.id, r.teamId]));
+    const rows = (this.oneDay ? this.stages[0].rows.filter(r => r.status === 'ok') : st.gc).map(r => ({ riderId: r.riderId, teamId: team.get(r.riderId)! }));
+    for (const [id, v] of finalUci(this.input.class, this.input.id, this.oneDay, this.input.stages[0]?.kind ?? 'road', rows)) uci.set(id, (uci.get(id) ?? 0) + v);
     return { raceId: this.input.id, name: this.input.name, class: this.input.class, oneDay: this.oneDay, stages: this.stages, gcAfter: this.gcAfter, gc: st.gc, points: st.points, kom: st.kom, youth: st.youth, teams: st.teams, uci, abandons: this.out };
   }
 

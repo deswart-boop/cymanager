@@ -1,12 +1,14 @@
 /**
  * v0.6: scouten (per renner en per groep), shortlist, geschatte salarissen en vrije renners contracteren.
  */
-import { rng, hashSeed, addDays, clamp } from '../import/util.ts';
+import { rng, hashSeed, addDays, clamp, daysBetween } from '../import/util.ts';
 import type { Season } from './season.ts';
 import { staffQ, scoutWidth, isScouted, clearScoutCache, teamReputation, scoutView } from './economy.ts';
 import { countryName } from './world.ts';
 import { book } from './economy.ts';
-import { rosterCount, clauseFactor, decideBuy, buyBlocked, prospectTip, AGENT_PCT } from './market.ts';
+import { rosterCount, clauseFactor, decideBuy, buyBlocked, prospectTip, AGENT_PCT, nextBlocked, nextSalaryAsk, decideNext } from './market.ts';
+import { boardBlocks } from './board.ts';
+import { makeReport, latestReport, reportFresh } from './reports.ts';
 
 export const ROSTER_MAX = 16;   // UCI: Continental-ploegen maximaal 16 renners
 export const TYPES: Record<string, [string, string[]]> = {
@@ -33,8 +35,8 @@ export function groupLabel(f: GroupFilter) {
 export function startRiderScout(s: Season, riderId: number) {
   const r = s.riders.get(riderId);
   if (!r) return 'onbekende renner';
-  if (r.teamId === s.focus) return 'dit is je eigen renner';
-  if (isScouted(s, riderId)) return `${r.name} is al gescout`;
+  const rep = latestReport(s, riderId);
+  if (r.teamId === s.focus ? reportFresh(s, rep) && daysBetween(rep.date, s.date) < 60 : isScouted(s, riderId) && reportFresh(s, rep)) return `${r.name} is onlangs nog gescout (rapport van ${nlD(rep.date)})`;
   if (s.db.prepare("SELECT 1 FROM scout_tasks WHERE status = 'bezig' AND kind = 'renner' AND target = ?").get(String(riderId))) return 'je scout is al met deze renner bezig';
   const sc = freeScout(s); if (!sc) return scouts(s).length ? 'je scouts zijn allemaal bezet (2 opdrachten per scout)' : 'je hebt geen scout in dienst';
   const days = Math.round((21 - sc.quality / 7) * (sc.parttime ? 1.5 : 1));
@@ -62,7 +64,7 @@ function groupCandidates(s: Season, f: GroupFilter, scoutQ: number, seed: string
   const R = rng(hashSeed(seed));
   const rows = s.db.prepare(`SELECT r.*, COALESCE(t.class, 'FA') cls FROM riders r LEFT JOIN teams t ON t.id = r.team_id WHERE (r.team_id IS NULL OR r.team_id != ?)`).all(s.focus) as any[];
   const keys = f.type ? TYPES[f.type]?.[1] ?? [] : [];
-  return rows.filter(r => (!f.nation || r.nation === f.nation) && (!f.free || r.team_id == null) && r.cls !== 'WT' && r.cls !== 'CLUB' && (!f.maxAge || (s.riders.get(r.id)?.age ?? 99) <= f.maxAge))
+  return rows.filter(r => (!f.nation || r.nation === f.nation) && (!f.free || r.team_id == null) && r.cls !== 'WT' && r.cls !== 'CLUB' && r.cls !== 'LOC' && (!f.maxAge || (s.riders.get(r.id)?.age ?? 99) <= f.maxAge))
     .map(r => {
       const spec = keys.length ? Math.max(...keys.map(k => r[k])) : r.average;
       const age = s.riders.get(r.id)?.age ?? 30;
@@ -76,10 +78,12 @@ export function scoutDaily(s: Season, date: string) {
     const sc = s.db.prepare('SELECT * FROM staff WHERE id = ?').get(t.staff_id) as any;
     const q = sc?.quality ?? staffQ(s, 'scout');
     if (t.kind === 'renner') {
-      s.db.prepare('INSERT OR REPLACE INTO scout_known (rider_id, date) VALUES (?, ?)').run(+t.target, date);
+      const own = s.riders.get(+t.target)?.teamId === s.focus;
+      if (!own) s.db.prepare('INSERT OR REPLACE INTO scout_known (rider_id, date) VALUES (?, ?)').run(+t.target, date);
       clearScoutCache(s);
+      const rep = makeReport(s, +t.target, q, sc?.id ?? null);
       s.db.prepare("UPDATE scout_tasks SET status = 'klaar', result = ? WHERE id = ?").run(JSON.stringify([+t.target]), t.id);
-      s.message('scout', `Scoutrapport: ${t.label}`, `${sc?.name ?? 'Je scout'} heeft ${t.label} bekeken. Zijn ratings zijn nu exact bekend; de potentie is een nauwkeurige schatting.`, `renner:${t.target}`);
+      s.message('scout', `Scoutrapport: ${t.label}`, `${rep.text}${own ? '' : ' Zijn ratings zijn nu exact bekend.'}`, `renner:${t.target}`);
     } else if (t.kind === 'beloften') {
       const ids = prospectTip(s, t.target || undefined, q, `${s.seed}-beloften-${t.id}`);
       s.db.prepare("UPDATE scout_tasks SET status = 'klaar', result = ? WHERE id = ?").run(JSON.stringify(ids), t.id);
@@ -199,12 +203,17 @@ function decideExtension(s: Season, id: number, salary: number, until: number, c
 export const pendingOffer = (s: Season, id: number) => s.db.prepare("SELECT * FROM contract_offers WHERE rider_id = ? AND status = 'bedenktijd'").get(id) as any;
 export const lastOffer = (s: Season, id: number) => s.db.prepare("SELECT * FROM contract_offers WHERE rider_id = ? ORDER BY id DESC LIMIT 1").get(id) as any;
 
-function makeOffer(s: Season, id: number, kind: 'vrij' | 'verlenging' | 'koop', salary: number, until: number, clause: number | null = null, fee = 0): { ok: boolean; msg: string } {
+function makeOffer(s: Season, id: number, kind: 'vrij' | 'verlenging' | 'koop' | 'volgend', salary: number, until: number, clause: number | null = null, fee = 0): { ok: boolean; msg: string } {
   const r = s.riders.get(id); const row = riderRow(s, id);
   if (!r || !row) return { ok: false, msg: 'onbekende renner' };
   if (pendingOffer(s, id)) return { ok: false, msg: `${r.name} denkt nog na over je vorige aanbod` };
+  if (boardBlocks(s) && kind !== 'verlenging') return { ok: false, msg: 'het bestuur keurt geen nieuwe contracten goed zolang de salarissen boven het budget liggen en het vertrouwen zo laag is' };
   // wat meteen duidelijk is, hoeft geen bedenktijd
-  if (kind === 'vrij') {
+  if (kind === 'volgend') {
+    const no = nextBlocked(s, id); if (no) return { ok: false, msg: no };
+    if (until < 2028 || until > 2030) return { ok: false, msg: 'een contract voor volgend seizoen loopt t/m 2028, 2029 of 2030' };
+    if (fee < 0) return { ok: false, msg: 'ongeldige afkoopsom' };
+  } else if (kind === 'vrij') {
     if (row.team_id != null) return { ok: false, msg: `${r.name} heeft een contract bij een andere ploeg` };
     const pend = (s.db.prepare("SELECT count(*) n FROM contract_offers WHERE kind IN ('vrij', 'koop') AND status = 'bedenktijd'").get() as any).n;
     if (rosterCount(s) + pend >= ROSTER_MAX) return { ok: false, msg: `je selectie zit vol (maximaal ${ROSTER_MAX} renners, openstaande aanbiedingen meegeteld)` };
@@ -221,23 +230,24 @@ function makeOffer(s: Season, id: number, kind: 'vrij' | 'verlenging' | 'koop', 
     if (s.db.prepare('SELECT 1 FROM leaving WHERE rider_id = ?').get(id)) return { ok: false, msg: `${r.name} vertrekt na dit seizoen al naar een andere ploeg` };
   }
   if (clause != null && clause < 1000) clause = null;
-  const ask = (kind === 'vrij' ? askingSalary(s, id) : kind === 'koop' ? askingSalary(s, id) : extensionAsk(s, id, until)) * clauseFactor(s, id, clause);
-  const clear = kind !== 'koop' && (salary >= ask * 1.05 || salary < ask * 0.8);
+  const ask = (kind === 'vrij' || kind === 'koop' ? askingSalary(s, id) : kind === 'volgend' ? nextSalaryAsk(s, id) : extensionAsk(s, id, until)) * clauseFactor(s, id, clause);
+  const clear = kind !== 'koop' && kind !== 'volgend' && (salary >= ask * 1.05 || salary < ask * 0.8);
   const R = rng(hashSeed(`${s.seed}-offer-${id}-${s.date}`));
   const days = clear ? R.int(2, 4) : R.int(4, 10);
   s.db.prepare('INSERT INTO contract_offers (rider_id, kind, salary, until, made, decide, clause, fee) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, kind, salary, until, s.date, addDays(s.date, days), clause, fee);
-  return { ok: true, msg: kind === 'koop' ? `Bod gedaan. ${s.teams.get(r.teamId)?.name} en ${r.name} laten het uiterlijk ${nlD(addDays(s.date, days))} weten.` : `Aanbod gedaan. ${r.name} denkt erover na en laat het uiterlijk ${nlD(addDays(s.date, days))} weten.` };
+  return { ok: true, msg: kind === 'volgend' ? `Aanbod voor 2028 gedaan. ${fee ? `${s.teams.get(r.teamId)?.name} en ${r.name}` : r.name} laten het uiterlijk ${nlD(addDays(s.date, days))} weten.` : kind === 'koop' ? `Bod gedaan. ${s.teams.get(r.teamId)?.name} en ${r.name} laten het uiterlijk ${nlD(addDays(s.date, days))} weten.` : `Aanbod gedaan. ${r.name} denkt erover na en laat het uiterlijk ${nlD(addDays(s.date, days))} weten.` };
 }
 export const offerContract = (s: Season, id: number, salary: number, until: number, clause: number | null = null) => makeOffer(s, id, 'vrij', salary, until, clause);
 export const offerExtension = (s: Season, id: number, salary: number, until: number, clause: number | null = null) => makeOffer(s, id, 'verlenging', salary, until, clause);
 export const offerBuy = (s: Season, id: number, fee: number, salary: number, until: number, clause: number | null = null) => makeOffer(s, id, 'koop', salary, until, clause, fee);
+export const offerNext = (s: Season, id: number, fee: number, salary: number, until: number, clause: number | null = null) => makeOffer(s, id, 'volgend', salary, until, clause, fee);
 export function withdrawOffer(s: Season, id: number) { s.db.prepare("UPDATE contract_offers SET status = 'ingetrokken' WHERE rider_id = ? AND status = 'bedenktijd'").run(id); }
 
 /** Dagelijks: renners die hun beslissing nemen */
 export function decideOffers(s: Season, date: string) {
   for (const o of s.db.prepare("SELECT * FROM contract_offers WHERE status = 'bedenktijd' AND decide <= ?").all(date) as any[]) {
     const r = s.riders.get(o.rider_id); if (!r) continue;
-    const res = o.kind === 'vrij' ? decideFree(s, o.rider_id, o.salary, o.until, o.clause) : o.kind === 'koop' ? decideBuy(s, o) : decideExtension(s, o.rider_id, o.salary, o.until, o.clause);
+    const res = o.kind === 'vrij' ? decideFree(s, o.rider_id, o.salary, o.until, o.clause) : o.kind === 'koop' ? decideBuy(s, o) : o.kind === 'volgend' ? decideNext(s, o) : decideExtension(s, o.rider_id, o.salary, o.until, o.clause);
     const status = res.ok ? 'getekend' : res.counter ? 'tegenbod' : 'geweigerd';
     s.db.prepare('UPDATE contract_offers SET status = ?, answer = ? WHERE id = ?').run(status, res.msg, o.id);
     if (!res.ok) s.message('contract', res.counter ? `${r.name} doet een tegenvoorstel` : `${r.name} zegt nee`, res.msg + (res.counter ? '. Doe een nieuw aanbod op zijn pagina.' : '.'), `renner:${o.rider_id}`);

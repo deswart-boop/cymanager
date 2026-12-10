@@ -43,7 +43,8 @@ export function registerWorld(app: Hono, { getSeason, gpage, rlink, tlink, rng }
     const list = rows.filter(r => {
       const sr = s.riders.get(r.id); if (!sr) return false;
       if (zoek && !String(r.full_name).toLowerCase().includes(zoek)) return false;
-      if (r.cls === 'CLUB' && !known.has(r.id)) return false;   // clubrenners alleen als je scout ze heeft gezien
+      if (r.cls === 'CLUB' && !known.has(r.id)) return false;
+      if (r.cls === 'LOC' && q.klasse !== 'LOC') return false;   // lokale selecties alleen op verzoek   // clubrenners alleen als je scout ze heeft gezien
       if (q.klasse && (q.klasse === 'FA' ? r.team_id != null : r.cls !== q.klasse)) return false;
       if (q.land && r.nation !== q.land) return false;
       if (q.lft && sr.age > +q.lft) return false;
@@ -63,7 +64,7 @@ export function registerWorld(app: Hono, { getSeason, gpage, rlink, tlink, rng }
     };
     return c.html(gpage('Renners', s, `<h1>Renners</h1><div class="sub">${list.length} renners${list.length > LIMIT ? `, de eerste ${LIMIT} getoond (verfijn het filter)` : ''} · ratings van renners buiten je ploeg zijn schattingen van je scout</div>
     <form class="filterbar"><label>Naam <input name="zoek" value="${esc(q.zoek)}" style="width:150px"></label>
-      <label>Ploeg <select name="klasse"><option value="">alle</option>${[['WT', 'WorldTeam'], ['PRT', 'ProTeam'], ['CT', 'Continental'], ['CLUB', 'Italiaanse club (beloften)'], ['FA', 'vrij (zonder ploeg)']].map(([k, l]) => `<option value="${k}"${q.klasse === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Ploeg <select name="klasse"><option value="">alle</option>${[['WT', 'WorldTeam'], ['PRT', 'ProTeam'], ['CT', 'Continental'], ['CLUB', 'Italiaanse club (beloften)'], ['LOC', 'lokale/nationale selectie'], ['FA', 'vrij (zonder ploeg)']].map(([k, l]) => `<option value="${k}"${q.klasse === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>Land <select name="land"><option value="">alle</option>${nations.map(([k, v]) => `<option value="${k}"${q.land === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
       <label>Type <select name="type"><option value="">alle</option>${Object.entries(TYPES).map(([k, [l]]) => `<option value="${k}"${q.type === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>Max. leeftijd <input type="number" name="lft" value="${esc(q.lft)}" style="width:60px"></label>

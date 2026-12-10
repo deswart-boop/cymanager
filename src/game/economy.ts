@@ -389,10 +389,18 @@ import { suggestProgram, apply } from './manager.ts';
 /** Scoutweergave van een rating: exact voor de eigen ploeg, anders een bereik waar de echte waarde altijd in ligt */
 export function scoutView(s: Season, riderId: number, key: string, value: number): { lo: number; hi: number; exact: boolean } {
   const r = s.riders.get(riderId);
-  if (!s.manual || (r && r.teamId === s.focus)) return { lo: Math.round(value), hi: Math.round(value), exact: true };
+  if (!s.manual) return { lo: Math.round(value), hi: Math.round(value), exact: true };
+  if (r && r.teamId === s.focus) {   // eigen renner: ratings exact, potentie is een inschatting (trainer of scoutrapport)
+    if (key !== 'potential') return { lo: Math.round(value), hi: Math.round(value), exact: true };
+    const w = ownPotentialWidth(s, riderId);
+    const R = rng(hashSeed(`${s.seed}-eigen-${riderId}-${w}`));
+    const off = Math.round(R.range(-w, w));
+    return { lo: Math.max(1, Math.round(value) - w + Math.max(0, off)), hi: Math.min(99, Math.round(value) + w + Math.min(0, off)), exact: false };
+  }
   const known = isScouted(s, riderId);
   if (known && key !== 'potential') return { lo: Math.round(value), hi: Math.round(value), exact: true };
-  const w = known ? 2 : scoutWidth(staffQ(s, 'scout'));
+  const rep = known ? latestReport(s, riderId) : null;
+  const w = known ? (rep && !reportFresh(s, rep) ? 4 : 2) : scoutWidth(staffQ(s, 'scout'));   // een oud rapport wordt minder zeker
   const R = rng(hashSeed(`${s.seed}-scout-${riderId}-${key}`));
   const off = Math.round(R.range(-w, w));         // vaste verschuiving per renner/rating
   const lo = Math.max(1, Math.round(value) - w + Math.max(0, off)), hi = Math.min(99, Math.round(value) + w + Math.min(0, off));
@@ -407,3 +415,4 @@ export function isScouted(s: Season, riderId: number) {
 export const clearScoutCache = (s: Season) => { (s as any)._known = null; };
 
 import { reputation, repLevel } from './reputation.ts';
+import { ownPotentialWidth, latestReport, reportFresh } from './reports.ts';

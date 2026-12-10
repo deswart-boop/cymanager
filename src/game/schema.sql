@@ -247,3 +247,10 @@ CREATE TABLE IF NOT EXISTS stagiaires (rider_id INTEGER PRIMARY KEY, club_id TEX
 CREATE TABLE IF NOT EXISTS stage_away (rider_id INTEGER PRIMARY KEY, team_id TEXT, from_date TEXT, to_date TEXT, asked TEXT, status TEXT);   -- gevraagd | akkoord | geweigerd | verlopen
 CREATE TABLE IF NOT EXISTS released (rider_id INTEGER PRIMARY KEY, team_id TEXT, date TEXT);   -- profs die gratis weg mogen (Continental-venster)
 CREATE TABLE IF NOT EXISTS prospect_known (rider_id INTEGER PRIMARY KEY, date TEXT);           -- clubrenners die je scout heeft gevonden
+
+-- v0.11.2: salarisruimte, bestuur, contracten voor 2028
+CREATE TABLE IF NOT EXISTS board_requests (id INTEGER PRIMARY KEY, made TEXT, decide TEXT, amount INTEGER, reason TEXT, rider_id INTEGER, status TEXT, granted INTEGER, cond TEXT, answer TEXT, answered TEXT);
+CREATE TABLE IF NOT EXISTS budget_adj (id INTEGER PRIMARY KEY, year INTEGER, amount INTEGER, source TEXT);
+CREATE TABLE IF NOT EXISTS board_log (id INTEGER PRIMARY KEY, date TEXT, value INTEGER, why TEXT);
+CREATE TABLE IF NOT EXISTS incoming (rider_id INTEGER PRIMARY KEY, from_team TEXT, salary INTEGER, until INTEGER, fee INTEGER, signed TEXT);   -- aanwinsten per 1 januari 2028
+CREATE TABLE IF NOT EXISTS scout_reports (id INTEGER PRIMARY KEY, rider_id INTEGER, date TEXT, staff_id INTEGER, potential INTEGER, text TEXT, data TEXT);
