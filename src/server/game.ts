@@ -971,13 +971,60 @@ export function registerGame(app: Hono) {
     const s = getSeason(); if (!s) return c.redirect('/spel');
     const r = seasonReport(s.db);
     const st = Object.fromEntries(r.status.map((x: any) => [x.status, x.n]));
-    return c.html(gpage('Seizoensrapport', s, `<h1>Seizoensrapport</h1><div class="sub">Stand op ${nlDate(s.date)}: ${st.verreden ?? 0} koersen verreden, ${st.geannuleerd ?? 0} niet verreden (te weinig ploegen in de spelwereld).</div>
-    <div class="grid" style="grid-template-columns:1fr 1fr">
+    const world = `<div class="grid" style="grid-template-columns:1fr 1fr">
     <div><h2>Grote koersen</h2><table>${r.big.map((b: any) => `<tr><td>${esc(b.name)}</td><td>${esc(b.winner)}</td></tr>`).join('') || '<tr><td class="muted">Nog niet verreden</td></tr>'}</table>
       <h2>Meeste zeges (ritten en eendagskoersen)</h2><table>${r.wins.map((w: any) => `<tr><td>${esc(w.full_name)}</td><td class="muted">${esc(w.team)}</td><td class="num">${w.wins}</td></tr>`).join('')}</table></div>
     <div><h2>Koersdagen per renner</h2><table><tr><th>Groep</th><th class="num">Renners</th><th class="num">Gem.</th><th class="num">Min</th><th class="num">Max</th></tr>${r.days.map((d: any) => `<tr><td>${esc(d.grp)}</td><td class="num">${d.n}</td><td class="num">${d.avg}</td><td class="num">${d.min}</td><td class="num">${d.max}</td></tr>`).join('')}</table>
-      <h2>Deelname per klasse</h2><table><tr><th>Klasse</th><th class="num">Koersen</th><th class="num">Ploegen</th><th class="num">Starters</th></tr>${r.starters.map((x: any) => `<tr><td>${esc(x.class)}</td><td class="num">${x.n}</td><td class="num">${x.avg_teams || '-'}</td><td class="num">${x.avg_starters}</td></tr>`).join('')}</table></div></div>`));
+      <h2>Deelname per klasse</h2><table><tr><th>Klasse</th><th class="num">Koersen</th><th class="num">Ploegen</th><th class="num">Starters</th></tr>${r.starters.map((x: any) => `<tr><td>${esc(x.class)}</td><td class="num">${x.n}</td><td class="num">${x.avg_teams || '-'}</td><td class="num">${x.avg_starters}</td></tr>`).join('')}</table></div></div>`;
+    const own = s.manual && s.focus ? ownSeason(s) : '';
+    return c.html(gpage('Seizoensrapport', s, `<h1>Seizoensrapport</h1><div class="sub">Stand op ${nlDate(s.date)}: ${st.verreden ?? 0} koersen verreden, ${st.geannuleerd ?? 0} niet verreden (te weinig ploegen in de spelwereld).</div>
+    ${own ? `<div class="tabs" data-default="ploeg"><a href="#ploeg" data-tab="ploeg">Eigen ploeg</a><a href="#wereld" data-tab="wereld">Wielerwereld</a></div>
+    <section class="tab" id="tab-ploeg">${own}</section><section class="tab" id="tab-wereld">${world}</section>` : world}`));
   });
+  /** Seizoensoverzicht van de spelersploeg */
+  const ownSeason = (s: Season) => {
+    const me = s.focus!; const t = s.teams.get(me)!;
+    const q = (sql: string, ...a: any[]) => s.db.prepare(sql).all(me, ...a) as any[];
+    const one = (sql: string, ...a: any[]) => (s.db.prepare(sql).get(me, ...a) as any) ?? {};
+    const races = one("SELECT count(DISTINCT sl.race_id) n FROM startlist sl JOIN race_state st ON st.race_id = sl.race_id WHERE sl.team_id = ? AND st.status = 'verreden'").n ?? 0;
+    const res = `FROM results x JOIN startlist sl ON sl.race_id = x.race_id AND sl.rider_id = x.rider_id WHERE sl.team_id = ? AND x.status = 'ok'`;
+    const wins = one(`SELECT count(*) n ${res} AND x.rank = 1`).n ?? 0;
+    const podia = one(`SELECT count(*) n ${res} AND x.rank BETWEEN 1 AND 3`).n ?? 0;
+    const top10 = one(`SELECT count(*) n ${res} AND x.rank BETWEEN 1 AND 10`).n ?? 0;
+    const pts = one('SELECT COALESCE(sum(points), 0) p FROM uci_points WHERE team_id = ?').p ?? 0;
+    const ctRank = teamRanking(s.db, 'CT', 1000); const itRank = ctRank.filter(x => x.country === 'it');
+    const rk = (l: any[]) => { const i = l.findIndex(x => x.id === me); return i < 0 ? '–' : `${i + 1}e van ${l.length}`; };
+    const rep = reputation(s);
+    const bal = balance(s.db);
+    const fin = s.db.prepare("SELECT COALESCE(sum(CASE WHEN amount > 0 THEN amount END), 0) i, COALESCE(sum(CASE WHEN amount < 0 THEN amount END), 0) u FROM finance").get() as any;
+    const winList = q(`SELECT x.race_id, x.stage_no, x.rider_id, ra.name, ra.class, ra.is_stage_race, rp.date, rp.label ${res.replace('WHERE', 'JOIN races ra ON ra.id = x.race_id LEFT JOIN reports rp ON rp.race_id = x.race_id AND rp.stage_no = x.stage_no WHERE')} AND x.rank = 1 ORDER BY rp.date`);
+    const gcs = q("SELECT c.race_id, c.rank, c.rider_id, ra.name, ra.class, ra.start_date FROM classifications c JOIN startlist sl ON sl.race_id = c.race_id AND sl.rider_id = c.rider_id JOIN races ra ON ra.id = c.race_id WHERE sl.team_id = ? AND c.kind = 'gc' AND c.rank <= 10 ORDER BY ra.start_date");
+    const big = q(`SELECT x.race_id, min(x.rank) best, ra.name, ra.class, ra.start_date ${res.replace('WHERE', 'JOIN races ra ON ra.id = x.race_id WHERE')} AND (ra.class LIKE '%Pro' OR ra.class LIKE '%UWT') GROUP BY x.race_id ORDER BY ra.start_date`);
+    const riders = t.riders.map(id => {
+      const rr = s.riders.get(id)!; const stt = s.state.get(id)!;
+      const w = (s.db.prepare(`SELECT count(*) n FROM results WHERE rider_id = ? AND rank = 1 AND status = 'ok'`).get(id) as any).n;
+      const p3 = (s.db.prepare(`SELECT count(*) n FROM results WHERE rider_id = ? AND rank BETWEEN 1 AND 3 AND status = 'ok'`).get(id) as any).n;
+      const t10 = (s.db.prepare(`SELECT count(*) n FROM results WHERE rider_id = ? AND rank BETWEEN 1 AND 10 AND status = 'ok'`).get(id) as any).n;
+      const up = (s.db.prepare('SELECT COALESCE(sum(points), 0) p FROM uci_points WHERE rider_id = ? AND team_id = ?').get(id, me) as any).p;
+      const start = (s.db.prepare("SELECT average FROM rating_log WHERE rider_id = ? AND date = '0000-start'").get(id) as any)?.average;
+      const now = (s.db.prepare('SELECT average FROM riders WHERE id = ?').get(id) as any).average;
+      return { rr, stt, w, p3, t10, up, d: start != null ? now - start : null, now };
+    }).sort((a, b) => b.up - a.up || b.w - a.w);
+    const kpi = (l: string, v: string | number, sub = '') => `<div class="card c3"><div class="muted">${l}</div><div style="font-size:32px;font-weight:800;color:var(--gold);line-height:1.2">${v}</div>${sub ? `<div class="muted">${sub}</div>` : ''}</div>`;
+    const lbl = (w: any) => w.is_stage_race ? `${esc(w.name)} <span class="muted">${esc(w.label ?? 'rit ' + (w.stage_no + 1))}</span>` : esc(w.name);
+    return `<div class="dash">
+      ${kpi('Koersen', races, `${t.riders.reduce((a, id) => a + (s.state.get(id)?.race_days ?? 0), 0)} renner-koersdagen`)}${kpi('Zeges', wins, `${podia} podia · ${top10}× top 10`)}
+      ${kpi('UCI-punten', pts, `Continental: ${rk(ctRank)} · Italië: ${rk(itRank)}`)}${kpi('Aanzien', rep.score, REP_NAME[repLevel(rep.score)])}
+      <div class="card c6"><h3>Renners</h3><table><tr><th>Renner</th><th class="num">Dagen</th><th class="num">Zeges</th><th class="num">Podia</th><th class="num">Top 10</th><th class="num">UCI</th><th class="num" title="Gemiddelde rating nu, en verschil met het begin van het seizoen">Gem</th></tr>
+        ${riders.map(x => `<tr><td>${rlink(x.rr.id, x.rr.name, x.rr.nation)}${contractPills(s, x.rr.id)}</td><td class="num">${x.stt.race_days}</td><td class="num">${x.w || ''}</td><td class="num">${x.p3 || ''}</td><td class="num">${x.t10 || ''}</td><td class="num">${x.up || ''}</td>
+          <td class="num">${Math.round(x.now)}${x.d != null && Math.abs(x.d) >= 0.5 ? ` <span class="${x.d > 0 ? 'ok' : 'warn'}" style="font-size:11px">${x.d > 0 ? '▲' : '▼'}${Math.abs(x.d).toFixed(1)}</span>` : ''}</td></tr>`).join('')}</table></div>
+      <div class="card c6"><h3>Overwinningen (${winList.length})</h3>${winList.length ? `<table>${winList.map(w => `<tr><td>${w.date ? nlDate(w.date) : ''}</td><td><a href="/spel/koers/${esc(w.race_id)}">${lbl(w)}</a> <span class="muted">${esc(w.class)}</span></td><td>${rlink(w.rider_id, s.riders.get(w.rider_id)?.name ?? '', s.riders.get(w.rider_id)?.nation)}</td></tr>`).join('')}</table>` : '<p class="muted">Nog geen zeges.</p>'}
+        ${gcs.length ? `<h3 style="margin-top:16px">Top 10 in een eindklassement</h3><table>${gcs.map(g => `<tr><td><a href="/spel/koers/${esc(g.race_id)}">${esc(g.name)}</a> <span class="muted">${esc(g.class)}</span></td><td>${rlink(g.rider_id, s.riders.get(g.rider_id)?.name ?? '', s.riders.get(g.rider_id)?.nation)}</td><td class="num">${g.rank}e</td></tr>`).join('')}</table>` : ''}
+        ${big.length ? `<h3 style="margin-top:16px">.Pro- en WorldTour-koersen</h3><table>${big.map(b => `<tr><td><a href="/spel/koers/${esc(b.race_id)}">${esc(b.name)}</a> <span class="muted">${esc(b.class)}</span></td><td class="num">beste: ${b.best}e</td></tr>`).join('')}</table>` : ''}</div>
+      <div class="card c6"><h3>Financiën</h3><table><tr><td>Inkomsten</td><td class="num ok">${eur(fin.i)}</td></tr><tr><td>Uitgaven</td><td class="num">${eur(-fin.u)}</td></tr><tr><td><b>Kas</b></td><td class="num"><b>${eur(bal)}</b></td></tr></table><p><a href="/spel/financien">Alle financiën →</a></p></div>
+      <div class="card c6"><h3>Aanzien</h3><table>${rep.parts.map(p => `<tr><td>${esc(p.label)}</td><td class="muted">${esc(p.text)}</td><td class="num">${p.value}/${p.max}</td></tr>`).join('')}</table><p><a href="/spel/bestuur">Naar het bestuur →</a></p></div>
+    </div>`;
+  };
   registerEconomy(app, { getSeason, gpage, nlDate });
   registerScouting(app, { getSeason, gpage, nlDate, rlink, tlink, rng });
   registerSaves(app, { getSeason, closeSeason, SAVE, gpage, nlDate });

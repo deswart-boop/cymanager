@@ -1,5 +1,9 @@
 # Wat is nieuw
 
+## 0.11.1
+- Seizoensrapport met een apart tabblad voor je eigen ploeg: koersen, zeges, UCI-punten en plek (Continental en Italië), aanzien, renners met hun seizoen en ontwikkeling, alle overwinningen, eindklasseringen, .Pro/WorldTour-koersen, financiën
+- De rest van het rapport staat onder het tabblad Wielerwereld
+
 ## 0.11.0
 - Transferperiodes volgens de UCI: grotere ploegen tonen vanaf juni interesse in aflopende contracten; overnamebiedingen vanaf 1 augustus
 - Registratieperiode 1–15 augustus: een grotere ploeg kan een renner meteen meenemen (hogere afkoopsom); daarna geldt een bod voor volgend seizoen
