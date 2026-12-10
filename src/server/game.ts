@@ -20,7 +20,8 @@ import { addDays, rng as rngOf, hashSeed } from '../import/util.ts';
 import type { Tactic } from '../sim/types.ts';
 import { registerEconomy } from './economy-pages.ts';
 import { balance, scoutView, isScouted, buyoutCost, travelPlan } from '../game/economy.ts';
-import { salaryView, askingSalary, willing, onShortlist, ROSTER_MAX, extensionAsk, extensionWilling, offerExtension, seasonPerf } from '../game/scouting.ts';
+import { salaryView, askingSalary, willing, onShortlist, ROSTER_MAX, extensionAsk, extensionWilling, offerExtension, seasonPerf, pendingOffer, lastOffer, withdrawOffer, contractAdvice } from '../game/scouting.ts';
+import { openBid, leavingOf, answerBid } from '../game/transfers.ts';
 import { registerScouting } from './scout-pages.ts';
 import { registerSaves } from './save-pages.ts';
 import { registerWorld } from './world-pages.ts';
@@ -87,6 +88,9 @@ const CSS = `<style>
 tr.unread a.msg{font-weight:700;color:var(--txt)}tr.readmsg a.msg{font-weight:400;color:var(--mut)}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--gold)}
 .filterbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0 6px}.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:14px 0 16px}.tabs a{padding:8px 16px;color:var(--mut);text-decoration:none;border-bottom:2px solid transparent}.tabs a.on{color:var(--gold);border-bottom-color:var(--gold)}.tabs a:hover{color:var(--txt)}body.onlymine table.res tr.other{display:none}
 .stplan select{max-width:170px}.stplan td{white-space:nowrap}
+.offerbox{flex-basis:100%;padding:8px 12px;border:1px dashed var(--line);border-radius:8px}.advice{flex-basis:100%;padding:8px 12px;border-left:3px solid var(--gold);background:#1a2a2f;border-radius:6px;font-size:14px}
+.stage .cols{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.stagebar{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:6px 0 14px}.stagebar .sbtn,.vtabs button{padding:4px 11px;font-size:13px;background:transparent;border:1px solid var(--line);color:var(--txt);border-radius:6px;font-weight:500}
+.stagebar .sbtn.on,.vtabs button.on{background:var(--gold);color:#2a2410;border-color:var(--gold)}.vtabs{display:flex;gap:4px;margin:4px 0 10px}.view{display:none}.view.on{display:block}.om-chip{margin:0 0 6px}
 .filterbar a{color:var(--acc)}.chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.chip{display:inline-flex!important;gap:4px;align-items:center;padding:3px 9px;border:1px solid var(--line);border-radius:99px;color:var(--txt)!important;cursor:pointer;font-size:13px}.chip:has(input:checked){border-color:var(--gold);color:var(--gold)!important}.chip input{margin:0}dialog{background:var(--card);color:var(--txt);border:1px solid #6b5a2a;border-radius:12px;padding:18px 20px;width:min(520px,92vw)}dialog::backdrop{background:#000a}
 .filterbar label{display:flex;gap:6px;align-items:center;color:var(--mut)}
 .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid var(--line)}.pill.start{background:#9be37a;color:#0b2a12;border-color:#9be37a}
@@ -108,6 +112,14 @@ function ratingsTable(s: Season, id: number) {
   return `<table><tr>${cols.map(([, l]) => `<th class="num">${l}</th>`).join('')}<th class="num">Potentie</th></tr><tr>${cols.map(([k]) => `<td class="num">${rng(s, id, k, row[k])}${arrow(k)}</td>`).join('')}<td class="num">${rng(s, id, 'potential', row.potential)}</td></tr></table>`;
 }
 
+/** Labels bij een renner in de ploeg: bedenktijd, bod, vertrek, verlengd */
+function contractPills(s: Season, id: number) {
+  const p = pendingOffer(s, id); if (p) return ` <a href="/spel/renner/${id}?tab=contract" class="pill req" style="text-decoration:none" title="Denkt na over je aanbod, antwoord uiterlijk ${p.decide}">⏳ bedenktijd</a>`;
+  const l = leavingOf(s, id); if (l) return ` <span class="pill bad" title="Vertrekt na dit seizoen naar ${esc(l.team ?? '')}">↗ vertrekt</span>`;
+  const b = openBid(s, id); if (b) return ` <a href="/spel/renner/${id}?tab=contract" class="pill inv" style="text-decoration:none" title="Bod van ${esc(s.teams.get(b.team_id)?.name ?? '')}">💰 bod</a>`;
+  if (s.db.prepare('SELECT 1 FROM contract_next WHERE rider_id = ?').get(id)) return ' <span class="pill done" title="Contract verlengd">✓ verlengd</span>';
+  return '';
+}
 const PROF = (st: any) => st.kind === 'road' ? `${'▲'.repeat(st.profile)} ${PROFILE[st.profile] ?? ''}` : st.kind === 'ttt' ? '⏱ ploegentijdrit' : '⏱ tijdrit';
 
 export function registerGame(app: Hono) {
@@ -308,11 +320,23 @@ export function registerGame(app: Hono) {
     <table><tr><th></th><th>Datum</th><th>Soort</th><th>Bericht</th></tr>${msgs.map(m => `<tr class="${m.read ? 'readmsg' : 'unread'}"><td title="${m.read ? 'Gelezen' : 'Ongelezen: klik op het bericht'}">${m.read ? '' : '<span class="dot"></span>'}</td><td>${nlDate(m.date)}</td><td>${esc(m.kind)}</td>
       <td style="white-space:normal"><a class="msg" href="/spel/bericht/${m.id}">${esc(m.title)}</a><div class="muted">${esc(m.body)}</div></td></tr>`).join('')}</table>`, c.req.query('m') ?? ''));
   });
+  app.post('/spel/aanbod-intrekken/:id', c => {
+    const s = getSeason(); if (!s?.manual) return c.redirect('/spel');
+    withdrawOffer(s, +c.req.param('id'));
+    return c.redirect(`/spel/renner/${c.req.param('id')}?tab=contract&m=${encodeURIComponent('Aanbod ingetrokken.')}`);
+  });
+  app.post('/spel/bod/:id', async c => {
+    const s = getSeason(); if (!s?.manual) return c.redirect('/spel');
+    const f = await c.req.parseBody();
+    const err = answerBid(s, +c.req.param('id'), f.verkoop === '1');
+    const terug = String(f.terug ?? '').startsWith('/spel/') ? String(f.terug) : '/spel/postvak';
+    return c.redirect(terug + (terug.includes('?') ? '&' : '?') + 'm=' + encodeURIComponent(err ? `Niet gelukt: ${err}` : f.verkoop === '1' ? 'Verkocht: hij vertrekt na dit seizoen, de afkoopsom staat in je kas.' : 'Bod geweigerd.'));
+  });
   app.post('/spel/verlengen/:id', async c => {
     const s = getSeason(); if (!s?.manual) return c.redirect('/spel');
     const f = await c.req.parseBody(); const id = +c.req.param('id');
     const res = offerExtension(s, id, Math.round(+f.salaris || 0), +f.tm || 2028);
-    return c.redirect(`/spel/renner/${id}?m=${encodeURIComponent(res.msg)}#verlengen`);
+    return c.redirect(`/spel/renner/${id}?tab=contract&m=${encodeURIComponent(res.msg)}`);
   });
   app.post('/spel/focus/:id', async c => {
     const s = getSeason(); if (!s?.manual) return c.redirect('/spel');
@@ -342,6 +366,12 @@ export function registerGame(app: Hono) {
       } else if (o) actions.push(`<span class="pill no">${esc(o.status)}</span>`);
       actions.push(`<a class="btn alt" href="/spel/sponsors">Naar sponsors →</a>`);
     } else if (m.kind === 'sponsor') actions.push(`<a class="btn alt" href="/spel/sponsors">Naar sponsors →</a>`);
+    if (ref.startsWith('bod:')) {
+      const b = s.db.prepare('SELECT * FROM transfer_bids WHERE id = ?').get(+ref.slice(4)) as any;
+      if (b?.status === 'open') actions.push(`<form method="post" action="/spel/bod/${b.id}" style="display:flex;gap:8px"><input type="hidden" name="terug" value="/spel/bericht/${m.id}"><button class="cta" name="verkoop" value="1">Verkopen voor ${eur(b.fee)}</button><button name="verkoop" value="0" style="background:transparent;border:1px solid var(--acc);color:var(--acc)">Weigeren</button></form>`);
+      else if (b) actions.push(`<span class="pill ${b.status === 'verkocht' ? 'start' : 'no'}">${esc(b.status)}</span>`);
+      if (b) actions.push(`<a class="btn alt" href="/spel/renner/${b.rider_id}?tab=contract">Naar de renner →</a>`);
+    }
     if (ref.startsWith('renner:')) actions.push(`<a class="btn alt" href="/spel/renner/${esc(ref.slice(7))}">Naar de renner →</a>`);
     if (ref.startsWith('scout:')) actions.push(`<a class="btn alt" href="/spel/scouting#t${esc(ref.slice(6))}">Naar het rapport →</a>`);
     const next = s.db.prepare('SELECT id FROM messages WHERE read = 0 ORDER BY date DESC, id DESC LIMIT 1').get() as any;
@@ -604,9 +634,10 @@ export function registerGame(app: Hono) {
     const mijn = !!s.focus && c.req.query('mijn') === '1';
     const tabs: [string, string][] = [['parcours', 'Parcours'], ['deelnemers', 'Deelnemers'], ...(st === 'verreden' ? [['uitslag', 'Uitslag en verslag'] as [string, string]] : [])];
     const first = st === 'verreden' && c.req.query('tab') !== 'parcours' ? 'uitslag' : 'parcours';
-    let body = `<h1>${flag(race.country)} ${esc(race.name)}</h1><div class="sub">${esc(race.class)} · ${range(race.start_date, race.end_date)} · ${spec.stages.length} ${spec.stages.length === 1 ? 'koersdag' : 'ritten'} · ${STATUS[st]}
+    const qHead = (s.entries.get(race.id)?.size ?? 0) > 0 ? (() => { const q = quality(s, race.id); const pct = qualityPercentile(s, race.id); return ` · <span title="Startlijstkwaliteit${q.expected ? ' (verwacht)' : ''}: som van de UCI-punten van de 30 sterkste deelnemers">startlijst ${q.score}${pct != null ? `, sterker dan ${pct}% van de ${esc(race.class)}-koersen` : ''}</span>`; })() : '';
+    let body = `<h1>${flag(race.country)} ${esc(race.name)}</h1><div class="sub">${esc(race.class)} · ${range(race.start_date, race.end_date)} · ${spec.stages.length} ${spec.stages.length === 1 ? 'koersdag' : 'ritten'} · ${STATUS[st]}${qHead}
       ${s.manual && mineEntered && st !== 'verreden' && st !== 'bezig' ? ` · <a href="/spel/selectie/${esc(race.id)}">selectie en tactiek</a>` : ''}${s.live.has(race.id) ? ` · <a href="/spel/etappe/${esc(race.id)}"><b>tussenstand en plan volgende etappe →</b></a>` : ''}</div>
-      <div class="tabs">${tabs.map(([k, l]) => `<a href="#${k}" data-tab="${k}">${l}</a>`).join('')}</div>`;
+      <div class="tabs" data-default="${first}">${tabs.map(([k, l]) => `<a href="#${k}" data-tab="${k}">${l}</a>`).join('')}</div>`;
     // ---------- parcours
     const stRows = s.db.prepare('SELECT * FROM stages WHERE race_id = ? ORDER BY stage_no, id').all(race.id) as any[];
     body += `<section class="tab" id="tab-parcours"><table><tr><th>Rit</th><th>Datum</th><th>Type</th><th>Profiel</th><th class="num">Afstand</th><th class="num">Hoogtemeters</th><th class="num" title="Stijging op de slotkilometer">% slot</th><th class="num">Kasseien</th><th class="num">Grind</th><th>Start – finish</th></tr>
@@ -622,42 +653,71 @@ export function registerGame(app: Hono) {
     if (ent.length) {
       const q = quality(s, race.id); const pct = qualityPercentile(s, race.id);
       const cnt = (k: string) => ent.filter(e => e.class === k).length;
-      body += `<div class="card" style="margin-bottom:14px;display:flex;gap:28px;flex-wrap:wrap;align-items:center"><div><div class="muted">Startlijstkwaliteit${q.expected ? ' (verwacht)' : ''}</div><b style="font-size:28px;color:var(--gold)" title="Som van de UCI-punten van de 30 sterkste deelnemers (de besten tellen het zwaarst); vroeg in het seizoen tellen de punten van 2026 mee">${q.score}</b>${pct != null ? ` <span class="muted">sterker dan ${pct}% van de ${esc(race.class)}-koersen</span>` : ''}</div>
+      body += `<div class="card" style="margin-bottom:14px;display:flex;gap:28px;flex-wrap:wrap;align-items:center"><div><div class="muted">Startlijstkwaliteit${q.expected ? ' (verwacht)' : ''}</div><b style="font-size:28px;color:var(--gold)" title="Som van de UCI-punten van de 30 sterkste deelnemers (de besten tellen het zwaarst); vroeg in het seizoen tellen de punten van 2026 mee">${q.score}</b>${pct != null ? ` <span class="muted">sterker dan ${pct}% van de al verreden ${esc(race.class)}-koersen</span>` : ''}</div>
         <div><div class="muted">Ploegen</div>${cnt('WT')} WorldTeams · ${cnt('PRT')} ProTeams · ${cnt('CT')} Continental</div>
         <div><div class="muted">Sterkste namen${q.expected ? ' (verwacht)' : ''}</div>${q.top.map(id => { const r = s.riders.get(id); return r ? rlink(id, r.name, r.nation) : ''; }).join(', ')}</div></div>`;
       const sl = s.db.prepare('SELECT sl.team_id, sl.rider_id, sl.role, r.full_name, r.nation FROM startlist sl JOIN riders r ON r.id = sl.rider_id WHERE sl.race_id = ?').all(race.id) as any[];
-      body += `<table><tr><th>Ploeg</th><th>Niveau</th><th>Land</th><th>Hoe</th>${sl.length ? '<th>Renners</th>' : ''}</tr>${ent.map(e => `<tr${s.focus === e.team_id ? ' class="mine"' : ''}><td>${tlink(e.team_id, e.name)}</td><td>${CLASS[e.class]}</td><td>${flag(e.country)}</td><td>${HOW[e.how] ?? e.how}</td>${sl.length ? `<td style="white-space:normal">${sl.filter(x => x.team_id === e.team_id).map(x => rlink(x.rider_id, x.full_name, x.nation) + (x.role === 'kopman' ? ' <span class="muted">(k)</span>' : x.role === 'sprinter' ? ' <span class="muted">(s)</span>' : '')).join(', ')}</td>` : ''}</tr>`).join('')}</table>`;
+      body += `<table><tr><th>Ploeg</th><th>Niveau</th><th>Land</th><th>Hoe</th>${sl.length ? '<th>Renners</th>' : ''}</tr>${ent.map(e => `<tr${s.focus === e.team_id ? ' class="mine" style="font-weight:700"' : ''}><td>${s.focus === e.team_id ? '<b>' + tlink(e.team_id, e.name) + '</b>' : tlink(e.team_id, e.name)}</td><td>${CLASS[e.class]}</td><td>${flag(e.country)}</td><td>${HOW[e.how] ?? e.how}</td>${sl.length ? `<td style="white-space:normal">${sl.filter(x => x.team_id === e.team_id).map(x => rlink(x.rider_id, x.full_name, x.nation) + (x.role === 'kopman' ? ' <span class="muted">(k)</span>' : x.role === 'sprinter' ? ' <span class="muted">(s)</span>' : '')).join(', ')}</td>` : ''}</tr>`).join('')}</table>`;
     } else body += `<p class="muted">De deelnemers worden 21 dagen voor de start bekend (${nlDate(addDays(race.start_date, -21))}).</p>`;
     body += `</section>`;
-    // ---------- uitslag
+    // ---------- uitslag (per etappe: rituitslag en AK; daarna het eindklassement)
     if (st === 'verreden') {
       body += `<section class="tab" id="tab-uitslag">`;
       const plan = s.manual ? getPlan(s, race.id) : null;
       if (plan && mineEntered) body += `<p class="muted">Jouw tactiek: ${esc(TACTICS[plan.tactic as Tactic])}${plan.by === 'ploegleider' ? ' (gekozen door de ploegleider)' : ''}</p>`;
-      if (mineEntered) body += `<label class="chip" style="margin:4px 0 8px"><input type="checkbox" id="onlymine"> alleen mijn renners</label>`;
       const upts = new Map((s.db.prepare('SELECT rider_id, points FROM uci_points WHERE race_id = ?').all(race.id) as any[]).map(x => [x.rider_id, x.points]));
-      const myPts = [...upts.entries()].filter(([id]) => s.riders.get(id)?.teamId === s.focus).reduce((a, [, v]) => a + v, 0);
+      const myPts = [...upts.entries()].filter(([rid]) => s.riders.get(rid)?.teamId === s.focus).reduce((a, [, v]) => a + v, 0);
       if (mineEntered) body += `<p>Jouw ploeg: <b class="${myPts ? 'ok' : 'muted'}">+${myPts} UCI-punten</b></p>`;
       const reports = s.db.prepare('SELECT * FROM reports WHERE race_id = ? ORDER BY stage_no').all(race.id) as any[];
       const res = s.db.prepare(`SELECT x.*, r.full_name, r.nation, r.team_id, t.name team FROM results x JOIN riders r ON r.id = x.rider_id LEFT JOIN teams t ON t.id = r.team_id WHERE x.race_id = ? ORDER BY x.stage_no, CASE WHEN x.rank = 0 THEN 9999 ELSE x.rank END`).all(race.id) as any[];
       const byStage = new Map<number, any[]>(); for (const r of res) (byStage.get(r.stage_no) ?? byStage.set(r.stage_no, []).get(r.stage_no)!).push(r);
-      for (const rep of reports) {
-        const rows = byStage.get(rep.stage_no) ?? [];
-        const show = rows.filter(r => (r.rank > 0 && r.rank <= 15) || (s.focus && r.team_id === s.focus));
-        body += `<h2>${esc(rep.label)}${rep.date ? ' · ' + nlDate(rep.date) : ''}</h2><div class="cols"><div class="report">${JSON.parse(rep.text).map((p: string) => `<p>${esc(p)}</p>`).join('')}</div>
-        <div><table class="res"><tr><th>#</th><th>Renner</th><th class="num">Tijd</th>${spec.stages.length === 1 ? '<th class="num" title="UCI-punten">UCI</th>' : ''}</tr>${show.map(r => `<tr class="${s.focus && r.team_id === s.focus ? 'mine' : 'other'}"><td>${r.rank || '–'}</td><td>${rlink(r.rider_id, r.full_name, r.nation)}<div class="muted" style="font-size:11px">${esc(r.team)}${r.in_break ? ' · vlucht' : ''}</div></td><td class="num">${r.rank === 0 ? esc(r.status) : r.rank === 1 ? fmtTime(r.time) : fmtGap(r.gap)}</td>${spec.stages.length === 1 ? `<td class="num">${upts.get(r.rider_id) ?? ''}</td>` : ''}</tr>`).join('')}</table></div></div>`;
-      }
-      if (spec.stages.length > 1 || race.class.startsWith('2.')) {
-        const cls = s.db.prepare(`SELECT c.*, r.full_name, r.nation, r.team_id FROM classifications c JOIN riders r ON r.id = c.rider_id WHERE c.race_id = ? AND (c.rank <= 10 OR r.team_id = ?) ORDER BY c.kind, c.rank`).all(race.id, s.focus ?? '') as any[];
-        const tbl = (kind: string, title: string, fmt: (r: any, first: any) => string) => { const all = cls.filter(r => r.kind === kind); const lead = all.find(r => r.rank === 1);
-          return `<div><h2>${title}</h2><table class="res">${kind === 'gc' ? '<tr><th>#</th><th>Renner</th><th class="num">Achterstand</th><th class="num" title="UCI-punten in deze koers (klassement + ritten)">UCI</th></tr>' : ''}${all.map(r => `<tr class="${s.focus && r.team_id === s.focus ? 'mine' : r.rank === 1 ? 'lead' : 'other'}"><td>${r.rank}</td><td>${rlink(r.rider_id, r.full_name, r.nation)}</td><td class="num">${fmt(r, lead ?? all[0])}</td>${kind === 'gc' ? `<td class="num">${upts.get(r.rider_id) ?? ''}</td>` : ''}</tr>`).join('')}</table></div>`; };
-        body += `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${tbl('gc', 'Algemeen klassement', (r, f) => r.rank === 1 ? '' : fmtGap(r.value - f.value))}${tbl('points', 'Punten', r => r.value)}${tbl('kom', 'Berg', r => r.value)}${tbl('youth', 'Jongeren', (r, f) => r.rank === 1 ? '' : fmtGap(r.value - f.value))}</div>`;
+      const cls = s.db.prepare(`SELECT c.*, r.full_name, r.nation, r.team_id, t.name team FROM classifications c JOIN riders r ON r.id = c.rider_id LEFT JOIN teams t ON t.id = r.team_id WHERE c.race_id = ? ORDER BY c.kind, c.rank`).all(race.id) as any[];
+      const byKind = new Map<string, any[]>(); for (const r of cls) (byKind.get(r.kind) ?? byKind.set(r.kind, []).get(r.kind)!).push(r);
+      const multi = spec.stages.length > 1;
+      const mineCls = (tid: string | null) => s.focus && tid === s.focus ? 'mine' : 'other';
+      const TOP = 25;
+      const onlyMine = `<label class="chip om-chip"><input type="checkbox" class="om"> alleen mijn renners</label>`;
+      const resTable = (rows: any[], stageNo: number) => {
+        const gcAt = byKind.get(stageNo === reports.length - 1 ? 'gc' : `gc:${stageNo}`) ?? [];
+        const gcPos = new Map(gcAt.map(g => [g.rider_id, g.rank]));
+        const show = rows.filter(r => (r.rank > 0 && r.rank <= TOP) || (s.focus && r.team_id === s.focus));
+        return `${mineEntered ? onlyMine : ''}<table class="res"><tr><th>#</th><th>Renner</th><th>Ploeg</th><th class="num">Tijd</th>${multi ? '<th class="num" title="Plaats in het algemeen klassement na deze etappe">AK</th>' : '<th class="num">UCI</th>'}</tr>
+          ${show.map(r => `<tr class="${mineCls(r.team_id)}"><td>${r.rank || '–'}</td><td>${rlink(r.rider_id, r.full_name, r.nation)}${r.in_break ? ' <span class="muted" style="font-size:11px">vlucht</span>' : ''}</td><td class="muted" style="font-size:12px">${esc(r.team ?? '')}</td>
+            <td class="num">${r.rank === 0 ? esc(r.status) : r.rank === 1 ? fmtTime(r.time) : fmtGap(r.gap)}</td>${multi ? `<td class="num">${gcPos.get(r.rider_id) ?? ''}</td>` : `<td class="num">${upts.get(r.rider_id) ?? ''}</td>`}</tr>`).join('')}</table>`;
+      };
+      const clsTable = (kind: string, fmt: (r: any, lead: any) => string, uci = false) => {
+        const all = byKind.get(kind) ?? []; const lead = all[0];
+        if (!all.length) return `<p class="muted">Niet beschikbaar${kind.startsWith('gc:') ? ' (deze koers is gereden met een oudere versie van het spel)' : ''}.</p>`;
+        const show = all.filter(r => r.rank <= TOP || (s.focus && r.team_id === s.focus));
+        return `${mineEntered ? onlyMine : ''}<table class="res"><tr><th>#</th><th>Renner</th><th>Ploeg</th><th class="num">${kind.startsWith('gc') || kind === 'youth' ? 'Achterstand' : 'Punten'}</th>${uci ? '<th class="num" title="UCI-punten in deze koers (klassement + ritten)">UCI</th>' : ''}</tr>
+          ${show.map(r => `<tr class="${mineCls(r.team_id)}"><td>${r.rank}</td><td>${rlink(r.rider_id, r.full_name, r.nation)}</td><td class="muted" style="font-size:12px">${esc(r.team ?? '')}</td><td class="num">${fmt(r, lead)}</td>${uci ? `<td class="num">${upts.get(r.rider_id) ?? ''}</td>` : ''}</tr>`).join('')}</table>`;
+      };
+      const gap = (r: any, l: any) => r.rank === 1 ? fmtTime(r.value) : fmtGap(r.value - l.value);
+      if (!multi) {
+        const rep = reports[0];
+        body += `<div class="cols"><div class="report">${rep ? JSON.parse(rep.text).map((p: string) => `<p>${esc(p)}</p>`).join('') : ''}</div><div>${resTable(byStage.get(0) ?? [], 0)}</div></div>`;
+      } else {
+        const views = (k: string, label: string, html: string, on = false) => `<div class="view${on ? ' on' : ''}" data-view="${k}">${html}</div>`;
+        const stageBtns = reports.map((r, i) => `<button type="button" class="sbtn" data-stage="s${i}" title="${esc(r.label)}">${i + 1}</button>`).join('') + `<button type="button" class="sbtn" data-stage="eind">Eindstand</button>`;
+        body += `<div class="stagebar"><span class="muted">Etappe</span>${stageBtns}</div>`;
+        reports.forEach((rep, i) => {
+          const stg = spec.stages[i];
+          body += `<div class="stage" id="s${i}"><h2>${esc(rep.label)}${rep.date ? ' · ' + nlDate(rep.date) : ''} <span class="muted" style="font-size:14px;font-weight:400">${PROF(stg)}${stg.distance ? ` · ${Math.round(stg.distance)} km` : ''}</span></h2>
+            <div class="vtabs"><button type="button" data-v="rit" class="on">Rituitslag</button><button type="button" data-v="ak">AK na etappe ${i + 1}</button></div>
+            <div class="cols"><div class="report">${JSON.parse(rep.text).map((p: string) => `<p>${esc(p)}</p>`).join('')}</div><div>
+            ${views('rit', 'Rituitslag', resTable(byStage.get(i) ?? [], i), true)}${views('ak', 'AK', clsTable(i === reports.length - 1 ? 'gc' : `gc:${i}`, gap))}</div></div></div>`;
+        });
+        body += `<div class="stage" id="eind"><h2>Eindstand</h2><div class="vtabs"><button type="button" data-v="gc" class="on">Algemeen</button><button type="button" data-v="points">Punten</button><button type="button" data-v="kom">Berg</button><button type="button" data-v="youth">Jongeren</button></div>
+          ${views('gc', '', clsTable('gc', gap, true), true)}${views('points', '', clsTable('points', r => String(r.value)))}${views('kom', '', clsTable('kom', r => String(r.value)))}${views('youth', '', clsTable('youth', gap))}</div>`;
+        body += `<script>(()=>{const show=id=>{document.querySelectorAll('.stage').forEach(x=>x.style.display=x.id===id?'block':'none');document.querySelectorAll('.sbtn').forEach(b=>b.classList.toggle('on',b.dataset.stage===id));};
+          document.querySelectorAll('.sbtn').forEach(b=>b.addEventListener('click',()=>show(b.dataset.stage)));show('eind');
+          document.querySelectorAll('.stage').forEach(st=>st.querySelectorAll('.vtabs button').forEach(b=>b.addEventListener('click',()=>{st.querySelectorAll('.vtabs button').forEach(x=>x.classList.toggle('on',x===b));st.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.dataset.view===b.dataset.v));})));})();</script>`;
       }
       body += `</section>`;
     }
-    body += `<script>(()=>{const show=k=>{document.querySelectorAll('section.tab').forEach(x=>x.style.display=x.id==='tab-'+k?'block':'none');document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===k));};
-      const pick=()=>{const h=location.hash.slice(1);show(document.getElementById('tab-'+h)?h:'${first}');};window.addEventListener('hashchange',pick);pick();
-      const om=document.getElementById('onlymine');if(om){const set=()=>document.body.classList.toggle('onlymine',om.checked);om.addEventListener('change',set);try{om.checked=localStorage.getItem('cym-onlymine')==='1';}catch(e){}set();om.addEventListener('change',()=>{try{localStorage.setItem('cym-onlymine',om.checked?'1':'0')}catch(e){}});}})();</script>`;
+    body += `<script>(()=>{const boxes=[...document.querySelectorAll('input.om')];if(!boxes.length)return;
+      const set=v=>{boxes.forEach(b=>b.checked=v);document.body.classList.toggle('onlymine',v);try{localStorage.setItem('cym-onlymine',v?'1':'0')}catch(e){}};
+      boxes.forEach(b=>b.addEventListener('change',()=>set(b.checked)));let v=false;try{v=localStorage.getItem('cym-onlymine')==='1'}catch(e){}set(v);})();</script>`;
     return c.html(gpage(race.name, s, body));
   });
 
@@ -805,11 +865,19 @@ export function registerGame(app: Hono) {
     const free = row.team_id == null;
     const sv = salaryView(s, id);
     let contractCard = '';
+    const pend = s.manual ? pendingOffer(s, id) : null;
+    const last = s.manual ? lastOffer(s, id) : null;
+    const leave = s.manual ? leavingOf(s, id) : null;
+    const bid = s.manual && mine ? openBid(s, id) : null;
+    const offerBox = pend ? `<div class="offerbox"><span class="pill req">⏳ bedenktijd</span> Je bood ${eur(pend.salary)} per jaar t/m ${pend.until} (${pend.kind === 'vrij' ? 'contract' : 'verlenging'}). ${esc(r.name)} laat het uiterlijk <b>${nlDate(pend.decide)}</b> weten.
+        <form method="post" action="/spel/aanbod-intrekken/${id}" style="display:inline"><button style="padding:2px 10px;background:transparent;color:var(--mut);border:1px solid var(--line)">intrekken</button></form></div>`
+      : last && last.status !== 'ingetrokken' && last.status !== 'getekend' && last.made >= addDays(s.date, -45) ? `<div class="offerbox"><span class="pill ${last.status === 'tegenbod' ? 'inv' : 'bad'}">${last.status === 'tegenbod' ? '↩ tegenvoorstel' : '✕ geweigerd'}</span> ${esc(last.answer ?? '')}</div>` : '';
     if (s.manual) {
       const sal = sv.exact ? eur(sv.lo) : `${eur(sv.lo)} – ${eur(sv.hi)}`;
       const no = free ? willing(s, id) : null;
       const full = s.teams.get(s.focus!)!.riders.length >= ROSTER_MAX;
       const ask = free ? askingSalary(s, id) : 0;
+      const adv = (mine || free) ? contractAdvice(s, id) : null;
       contractCard = `<div class="card" style="margin:14px 0"><h3>Contract${mine ? '' : free ? ' – vrije renner' : ''}</h3><div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
         <div><div class="muted">${free ? 'Vraagt (schatting)' : mine ? 'Salaris' : 'Salaris (schatting)'}</div><b style="font-size:18px">${sal}</b> <span class="muted">per jaar</span></div>
         ${free ? '' : `<div><div class="muted">Contract t/m</div><b style="font-size:18px">${row.contract_until}</b>${row.contract_until <= 2027 ? ' <span class="pill req">loopt af</span>' : ''}</div>`}
@@ -817,34 +885,52 @@ export function registerGame(app: Hono) {
           ${isScouted(s, id) ? '<span class="pill done" title="Ratings exact bekend">✓ gescout</span>' : `<form method="post" action="/spel/scout/renner/${id}"><button title="Laat je scout deze renner bekijken: daarna zie je zijn ratings exact">🔭 Scouten</button></form>`}
           <form method="post" action="/spel/shortlist/${id}"><button class="${onShortlist(s, id) ? '' : 'alt'}" style="${onShortlist(s, id) ? '' : 'background:transparent;border:1px solid var(--acc);color:var(--acc)'}">${onShortlist(s, id) ? '★ Op shortlist' : '☆ Op shortlist'}</button></form></div>` : ''}
         </div>
-        ${mine ? (() => { const nx = s.db.prepare('SELECT * FROM contract_next WHERE rider_id = ?').get(id) as any; const nw = extensionWilling(s, id); const perf = seasonPerf(s, id);
+        ${leave ? `<div class="offerbox"><span class="pill bad">↗ vertrekt</span> ${esc(r.name)} rijdt na dit seizoen voor ${esc(leave.team ?? '')}${leave.fee ? ` (afkoopsom ${eur(leave.fee)})` : ''}.</div>` : ''}
+        ${bid ? `<div class="offerbox"><span class="pill inv">💰 bod</span> ${esc(s.teams.get(bid.team_id)?.name ?? '')} biedt ${eur(bid.fee)} om ${esc(r.name)} na dit seizoen over te nemen (geldig t/m ${nlDate(bid.expires)}).
+          <form method="post" action="/spel/bod/${bid.id}" style="display:inline-flex;gap:6px"><input type="hidden" name="terug" value="/spel/renner/${id}?tab=contract"><button name="verkoop" value="1">Verkopen</button><button name="verkoop" value="0" style="background:transparent;border:1px solid var(--acc);color:var(--acc)">Weigeren</button></form></div>` : ''}
+        ${offerBox}
+        ${adv ? `<div class="advice"><b>💬 ${esc(adv.who)}:</b> ${esc(adv.text)}</div>` : ''}
+        ${mine && !pend && !leave ? (() => { const nx = s.db.prepare('SELECT * FROM contract_next WHERE rider_id = ?').get(id) as any; const nw = extensionWilling(s, id); const perf = seasonPerf(s, id);
           if (nx) return `<p class="ok" style="margin-top:10px">✓ Verlengd t/m ${nx.until}: € ${nx.salary.toLocaleString('nl-NL')} per jaar vanaf 2028.</p>`;
           if (row.contract_until >= 2030) return '';
           const def = Math.min(2030, Math.max(row.contract_until + 1, 2028));
           return `<div id="verlengen" style="margin-top:12px"><b>Contract verlengen</b> <span class="muted" style="font-size:12px">dit seizoen: ${perf.pts} UCI-punten, ${perf.wins} zege${perf.wins === 1 ? '' : 's'}</span>
             ${nw ? `<p class="warn">${esc(r.name)} ${esc(nw)}.</p>` : `<form method="post" action="/spel/verlengen/${id}" class="f" style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
             <label>t/m <select name="tm">${[2028, 2029, 2030].filter(y => y > row.contract_until).map(y => `<option${y === def ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
-            <label>€ <input type="number" name="salaris" step="500" min="1000" value="${extensionAsk(s, id, def)}" style="width:110px"> per jaar</label><button class="cta">Aanbieden</button>
-            <span class="muted" style="font-size:12px">Hij vraagt nu ± ${eur(extensionAsk(s, id, def))} (t/m ${def}); het nieuwe salaris gaat in op 1 januari 2028.</span></form>`}</div>`; })() : ''}
-        ${free ? (no ? `<p class="warn" style="margin-top:10px">${esc(r.name)} ${esc(no)}.</p>` : full ? `<p class="warn" style="margin-top:10px">Je selectie zit vol (${ROSTER_MAX} renners).</p>` :
+            <label>€ <input type="number" name="salaris" step="500" min="1000" value="${adv?.offer ?? extensionAsk(s, id, def)}" style="width:110px"> per jaar</label><button class="cta">Aanbieden</button>
+            <span class="muted" style="font-size:12px">Hij denkt 3–10 dagen na; het nieuwe salaris gaat in op 1 januari 2028.</span></form>`}</div>`; })() : ''}
+        ${free && !pend ? (no ? `<p class="warn" style="margin-top:10px">${esc(r.name)} ${esc(no)}.</p>` : full ? `<p class="warn" style="margin-top:10px">Je selectie zit vol (${ROSTER_MAX} renners).</p>` :
           `<form method="post" action="/spel/contract/${id}" class="f" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Contract aanbieden:</b>
-            <label>€ <input type="number" name="salaris" step="500" min="1000" value="${Math.round(ask / 500) * 500}" style="width:110px"> per jaar</label>
-            <label>t/m <select name="tm"><option>2027</option><option selected>2028</option><option>2029</option></select></label><button class="cta">Aanbieden</button></form>`) : ''}
+            <label>€ <input type="number" name="salaris" step="500" min="1000" value="${adv?.offer ?? Math.round(ask / 500) * 500}" style="width:110px"> per jaar</label>
+            <label>t/m <select name="tm"><option>2027</option><option selected>2028</option><option>2029</option></select></label><button class="cta">Aanbieden</button> <span class="muted" style="font-size:12px">Hij denkt 3–10 dagen na.</span></form>`) : ''}
       </div>`;
     }
-    return c.html(gpage(r.name, s, `<h1>${flag(r.nation)} ${esc(r.name)}</h1><div class="sub">${tlink(r.teamId.startsWith('vrij') ? null : r.teamId, r.teamName)} · ${r.age} jaar </div>
+    const scoutNote = r.teamId === s.focus || !s.manual ? '' : isScouted(s, id) ? ' <span class="muted" style="font-size:13px;font-weight:400">(gescout: exact, potentie geschat)</span>' : ' <span class="muted" style="font-size:13px;font-weight:400">(inschatting van je scout)</span>';
+    const statusPill = pend ? ' <span class="pill req">⏳ bedenktijd</span>' : leave ? ' <span class="pill bad">↗ vertrekt na 2027</span>' : bid ? ' <span class="pill inv">💰 bod van een grotere ploeg</span>' : '';
+    const devLog = mine ? s.db.prepare("SELECT date, average FROM rating_log WHERE rider_id = ? ORDER BY date").all(id) as any[] : [];
+    const tabs: [string, string][] = [['algemeen', 'Algemeen'], ...(s.manual ? [['contract', 'Contract'] as [string, string]] : []), ['uitslagen', `Uitslagen (${res.length})`], ['programma', 'Programma'], ...(mine ? [['ontwikkeling', 'Ontwikkeling'] as [string, string]] : [])];
+    return c.html(gpage(r.name, s, `<h1>${flag(r.nation)} ${esc(r.name)}${statusPill}</h1><div class="sub">${tlink(r.teamId.startsWith('vrij') ? null : r.teamId, r.teamName)} · ${r.age} jaar${s.manual && !free ? ` · contract t/m ${row.contract_until}` : ''}</div>
+    <div class="tabs">${tabs.map(([k, l]) => `<a href="#${k}" data-tab="${k}">${l}</a>`).join('')}</div>
+    <section class="tab" id="tab-algemeen">
     <div class="grid"><div class="card"><div class="muted">Vorm</div><div class="cta">${Math.round(form * 100)}</div><div class="muted">100 = normaal</div></div>
     <div class="card"><div class="muted">Vermoeidheid</div><div class="cta">${Math.round(st.fatigue * 100)}%</div></div>
     <div class="card"><div class="muted">Koersdagen</div><div class="cta">${st.race_days}</div><div class="muted">streef ${st.target_days}</div></div>
     <div class="card"><div class="muted">Status</div><div class="cta" style="font-size:20px">${injured ? `🚑 ${esc(st.injury)}` : st.busy_until && st.busy_until >= s.date ? 'in koers / rust' : 'beschikbaar'}</div><div class="muted">${injured ? 'hersteld ' + nlDate(st.injury_until!) : ''}</div></div>
     <div class="card"><div class="muted">UCI-punten</div><div class="cta">${total}</div></div></div>
-    ${contractCard}${mine ? `<form method="post" action="/spel/focus/${id}" class="filterbar" style="margin:10px 0"><b>Trainingsfocus</b><select name="focus" onchange="this.form.submit()">${Object.entries(FOCUS).map(([k, [l]]) => `<option value="${k}"${focusOf(s, id) === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      <span class="muted" style="font-size:12px">Jonge renners groeien elke maand naar hun potentie (sneller met een goede trainer, trainingskampen en genoeg koersdagen); vanaf ±31 jaar gaan ze langzaam achteruit. De focus bepaalt welke ratings het meest groeien.</span></form>` : ''}<h2>Ratings${r.teamId === s.focus || !s.manual ? '' : isScouted(s, id) ? ' <span class="muted" style="font-size:13px;font-weight:400">(gescout: exact, potentie geschat)</span>' : ' <span class="muted" style="font-size:13px;font-weight:400">(inschatting van je scout)</span>'}</h2>${ratingsTable(s, id)}
+    ${offerBox || leave || bid ? `<p>${offerBox ? offerBox : ''}${leave ? `<span class="pill bad">↗ vertrekt</span> na dit seizoen naar ${esc(leave.team ?? '')}` : ''}${bid ? ` <a href="#contract">bod van ${esc(s.teams.get(bid.team_id)?.name ?? '')} bekijken →</a>` : ''}</p>` : ''}
+    <h2>Ratings${scoutNote}</h2>${ratingsTable(s, id)}
     ${st.peaks.length ? `<h2>Doelen</h2><p>${st.peaks.map(p => `<a href="/spel/koers/${esc(p.race)}">${esc(s.specById.get(p.race)?.race.name ?? p.race)}</a>`).join(' · ')}</p>` : ''}
-    <h2>Gereden koersen (${res.length})</h2><table><tr><th>Datum</th><th>Koers</th><th>Rol</th><th>Uitslag</th><th class="num">Punten</th></tr>
-    ${res.map(x => `<tr><td>${range(x.start_date, x.end_date)}</td><td><a href="/spel/koers/${esc(x.id)}">${esc(x.name)}</a> <span class="muted">${esc(x.class)}</span></td><td>${esc(x.role)}</td>
-      <td>${x.gc_rank ? `${x.gc_rank}e in het klassement` : x.last_rank ? `${x.last_rank}e` : 'niet aangekomen'}${x.stage_wins && x.gc_rank ? ` · ${x.stage_wins} ritzege${x.stage_wins > 1 ? 's' : ''}` : ''}</td><td class="num">${x.pts ?? ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nog geen koersen</td></tr>'}</table>
-    ${prog.length ? `<h2>Seizoensprogramma</h2><table>${prog.map((p: any) => `<tr><td>${range(p.start_date, p.end_date)}</td><td><a href="/spel/koers/${esc(p.id)}">${esc(p.name)}</a></td><td>${esc(p.class)}</td></tr>`).join('')}</table>` : ''}`, c.req.query('m') ?? ''));
+    </section>
+    ${s.manual ? `<section class="tab" id="tab-contract">${contractCard}</section>` : ''}
+    <section class="tab" id="tab-uitslagen"><table><tr><th>Datum</th><th>Koers</th><th>Rol</th><th>Uitslag</th><th class="num">Punten</th></tr>
+    ${res.map(x => `<tr><td>${range(x.start_date, x.end_date)}</td><td><a href="/spel/koers/${esc(x.id)}">${esc(x.name)}</a> <span class="muted">${esc(x.class)}</span></td><td>${esc(ROLES[x.role] ?? x.role ?? '')}</td>
+      <td>${x.gc_rank ? `${x.gc_rank}e in het klassement` : x.last_rank ? `${x.last_rank}e` : 'niet aangekomen'}${x.stage_wins && x.gc_rank ? ` · ${x.stage_wins} ritzege${x.stage_wins > 1 ? 's' : ''}` : ''}</td><td class="num">${x.pts ?? ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nog geen koersen</td></tr>'}</table></section>
+    <section class="tab" id="tab-programma">${prog.length ? `<table>${prog.map((p: any) => `<tr><td>${range(p.start_date, p.end_date)}</td><td><a href="/spel/koers/${esc(p.id)}">${esc(p.name)}</a></td><td>${esc(p.class)}</td></tr>`).join('')}</table>` : '<p class="muted">Geen vast programma.</p>'}
+      ${st.peaks.length ? `<p class="muted">Doelkoersen: ${st.peaks.map(p => esc(s.specById.get(p.race)?.race.name ?? p.race)).join(' · ')}</p>` : ''}</section>
+    ${mine ? `<section class="tab" id="tab-ontwikkeling"><form method="post" action="/spel/focus/${id}" class="filterbar" style="margin:10px 0"><b>Trainingsfocus</b><select name="focus" onchange="this.form.submit()">${Object.entries(FOCUS).map(([k, [l]]) => `<option value="${k}"${focusOf(s, id) === k ? ' selected' : ''}>${l}</option>`).join('')}</select></form>
+      <p class="muted" style="font-size:13px">Jonge renners groeien elke maand naar hun potentie (sneller met een goede trainer, trainingskampen en genoeg koersdagen); vanaf ±31 jaar gaan ze langzaam achteruit. De focus bepaalt welke ratings het meest groeien.</p>
+      <h2>Ratings sinds het begin van het seizoen</h2>${ratingsTable(s, id)}
+      ${devLog.length ? `<h2>Gemiddelde per maand</h2><table>${devLog.map(l => `<tr><td>${l.date === '0000-start' ? 'begin seizoen' : nlDate(l.date)}</td><td class="num">${l.average.toFixed(1)}</td></tr>`).join('')}<tr><td><b>nu</b></td><td class="num"><b>${(s.db.prepare('SELECT average FROM riders WHERE id = ?').get(id) as any).average.toFixed(1)}</b></td></tr></table>` : '<p class="muted">De eerste meting volgt op de 1e van de volgende maand.</p>'}</section>` : ''}`, c.req.query('m') ?? ''));
   });
 
   // ------------------------------------------------ ploeg
@@ -862,9 +948,9 @@ export function registerGame(app: Hono) {
     const salTxt = (id: number) => { const v = salaryView(s, id); return v.exact ? eur(v.lo) : `<span title="Schatting van je scout">${eur(v.lo).replace('€ ', '€')}–${eur(v.hi).replace('€ ', '')}</span>`; };
     return c.html(gpage(t.name, s, `<h1>${flag(t.country)} ${esc(t.name)}</h1><div class="sub">${CLASS[t.class]} · ${t.riders.length} renners${own ? ` (max ${ROSTER_MAX}) · salarissen ${eur(salaries)} per jaar` : ''}</div>
     <div><div><h2>Renners</h2><table><tr><th>Renner</th><th class="num">Lft</th><th class="num">Gem</th><th class="num">Vorm</th><th class="num">Verm.</th><th class="num">Dagen</th><th class="num">Zeges</th><th class="num">UCI</th><th class="num" title="Plaats in de UCI-ranking van alle renners">UCI-plek</th><th class="num">Contract</th><th class="num" title="${own ? 'Salaris per jaar' : 'Geschat salaris per jaar (scout)'}">Salaris</th><th>Status</th></tr>
-    ${riders.map(({ r, st }) => `<tr><td>${rlink(r.id, r.name, r.nation)}${st.leader ? ' <span class="tag">kopman</span>' : ''}</td><td class="num">${r.age}</td><td class="num">${rng(s, r.id, 'average', r.avg)}</td><td class="num">${Math.round(s.form(r.id, s.date) * 100)}</td>
+    ${riders.map(({ r, st }) => `<tr><td>${rlink(r.id, r.name, r.nation)}${st.leader ? ' <span class="tag">kopman</span>' : ''}${own ? contractPills(s, r.id) : ''}</td><td class="num">${r.age}</td><td class="num">${rng(s, r.id, 'average', r.avg)}</td><td class="num">${Math.round(s.form(r.id, s.date) * 100)}</td>
       <td class="num">${Math.round(st.fatigue * 100)}%</td><td class="num">${st.race_days}/${st.target_days}</td><td class="num">${wins.get(r.id) ?? ''}</td><td class="num">${pts.get(r.id) ?? ''}</td><td class="num" data-v="${uciRank.get(r.id) ?? 99999}">${uciRank.get(r.id) ?? '–'}</td>
-      <td class="num">${contr.get(r.id) <= 2027 ? `<span class="pill req" title="Contract loopt af na dit seizoen">${contr.get(r.id)}</span>` : contr.get(r.id)}${own && contr.get(r.id) < 2030 ? ` <a href="/spel/renner/${r.id}#verlengen" style="font-size:12px" title="Contract verlengen">verlengen</a>` : ''}</td><td class="num">${salTxt(r.id)}</td>
+      <td class="num">${contr.get(r.id) <= 2027 ? `<span class="pill req" title="Contract loopt af na dit seizoen">${contr.get(r.id)}</span>` : contr.get(r.id)}${own && contr.get(r.id) < 2030 && !pendingOffer(s, r.id) && !leavingOf(s, r.id) ? ` <a href="/spel/renner/${r.id}?tab=contract" style="font-size:12px" title="Contract verlengen">verlengen</a>` : ''}</td><td class="num">${salTxt(r.id)}</td>
       <td>${st.injury_until && st.injury_until > s.date ? `🚑 ${esc(st.injury)}` : ''}</td></tr>`).join('')}</table></div>
     <div><h2>Programma (${prog.length})</h2><table>${prog.map(p => `<tr><td>${range(p.start_date, p.end_date)}</td><td><a href="/spel/koers/${esc(p.id)}">${esc(p.name)}</a></td><td>${esc(p.class)}</td><td class="muted">${HOW[p.how] ?? p.how}${p.status === 'verreden' ? ' ✓' : ''}</td></tr>`).join('') || '<tr><td class="muted">Nog geen koersen</td></tr>'}</table></div></div>`));
   });

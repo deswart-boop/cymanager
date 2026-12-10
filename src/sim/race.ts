@@ -109,7 +109,7 @@ export class RaceSim {
     for (const r of ok) { const tm = byId.get(r.riderId)!.teamId; (perTeam.get(tm) ?? perTeam.set(tm, []).get(tm)!).push(r.time); }
     for (const [tm, ts] of perTeam) if (ts.length >= 3) this.teamTime[tm] = (this.teamTime[tm] ?? 0) + ts.slice(0, 3).reduce((a, b) => a + b, 0);
     if (!oneDay) (UCI_STAGE[input.class] ?? []).forEach((v, k) => ok[k] && addUci(ok[k].riderId, GT.test(input.id) ? v * 3 : v));
-    this.gcAfter.push(Object.entries(this.gcTime).map(([id, value]) => ({ riderId: +id, value })).filter(x => !out.has(x.riderId)).sort((a, b) => a.value - b.value).slice(0, 10));
+    this.gcAfter.push(Object.entries(this.gcTime).map(([id, value]) => ({ riderId: +id, value })).filter(x => !out.has(x.riderId)).sort((a, b) => a.value - b.value));   // volledig: AK na elke rit
     const load = spec.kind !== 'road' ? 0.035 : [0, 0.03, 0.05, 0.06, 0.09, 0.11][spec.profile] ?? 0.05;
     for (const r of this.riders) {
       if (out.has(r.id) && !res.rows.some(x => x.riderId === r.id)) continue;

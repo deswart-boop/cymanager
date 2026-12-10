@@ -228,3 +228,15 @@ CREATE TABLE IF NOT EXISTS race_live (race_id TEXT PRIMARY KEY, state TEXT NOT N
 CREATE TABLE IF NOT EXISTS contract_next (rider_id INTEGER PRIMARY KEY, salary INTEGER NOT NULL, until INTEGER NOT NULL, signed TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS contract_refused (rider_id INTEGER PRIMARY KEY, date TEXT NOT NULL, reason TEXT);
 CREATE TABLE IF NOT EXISTS reputation_log (date TEXT PRIMARY KEY, score REAL NOT NULL, parts TEXT NOT NULL);
+
+-- ===== v0.10: contractaanbiedingen met bedenktijd, overnamebiedingen =====
+CREATE TABLE IF NOT EXISTS contract_offers (
+  id INTEGER PRIMARY KEY, rider_id INTEGER NOT NULL, kind TEXT NOT NULL,   -- vrij | verlenging
+  salary INTEGER NOT NULL, until INTEGER NOT NULL, made TEXT NOT NULL, decide TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'bedenktijd', answer TEXT                   -- bedenktijd | getekend | tegenbod | geweigerd | ingetrokken
+);
+CREATE TABLE IF NOT EXISTS transfer_bids (
+  id INTEGER PRIMARY KEY, rider_id INTEGER NOT NULL, team_id TEXT NOT NULL, fee INTEGER NOT NULL,
+  made TEXT NOT NULL, expires TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open'   -- open | verkocht | geweigerd | verlopen | getekend
+);
+CREATE TABLE IF NOT EXISTS leaving (rider_id INTEGER PRIMARY KEY, team_id TEXT NOT NULL, date TEXT NOT NULL, fee INTEGER NOT NULL DEFAULT 0);

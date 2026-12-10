@@ -1,6 +1,6 @@
 {
   "name": "cymanager",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Wielermanagementspel – fase 5: financiën, sponsors, staf",
   "scripts": {
     "build-db": "node --no-warnings --import tsx src/import/build.ts",

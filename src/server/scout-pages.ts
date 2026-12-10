@@ -5,7 +5,7 @@ import type { Hono } from 'hono';
 import { esc, flag, eur } from './ui.ts';
 import type { Season } from '../game/season.ts';
 import { staffQ, isScouted } from '../game/economy.ts';
-import { activeTasks, capacity, startRiderScout, startGroupScout, toggleShortlist, offerContract, salaryView, willing, TYPES, ROSTER_MAX, groupLabel, type GroupFilter } from '../game/scouting.ts';
+import { pendingOffer, activeTasks, capacity, startRiderScout, startGroupScout, toggleShortlist, offerContract, salaryView, willing, TYPES, ROSTER_MAX, groupLabel, type GroupFilter } from '../game/scouting.ts';
 import { COUNTRY_NL } from '../game/world.ts';
 
 interface Ctx {
@@ -27,7 +27,8 @@ export function registerScouting(app: Hono, { getSeason, gpage, nlDate, rlink, t
     return rows.map(({ id, r, row }) => {
       const sv = salaryView(s, id);
       const best = Object.entries(TYPES).map(([k, [l, keys]]) => ({ l, v: Math.max(...keys.map(x => row[x])) })).sort((a, b) => b.v - a.v)[0];
-      return `<tr><td>${rlink(id, r.name, r.nation)}${isScouted(s, id) ? ' <span title="Gescout: ratings exact">✓</span>' : ''}</td><td>${row.team_id ? tlink(row.team_id, r.teamName) : '<span class="pill start">vrij</span>'}</td>
+      const po = pendingOffer(s, id);
+      return `<tr><td>${rlink(id, r.name, r.nation)}${isScouted(s, id) ? ' <span title="Gescout: ratings exact">✓</span>' : ''}${po ? ` <span class="pill req" title="Denkt na over je aanbod, antwoord uiterlijk ${po.decide}">⏳ bedenktijd</span>` : ''}</td><td>${row.team_id ? tlink(row.team_id, r.teamName) : '<span class="pill start">vrij</span>'}</td>
         <td class="num">${r.age}</td><td class="num">${rng(s, id, 'average', row.average)}</td><td>${best.l.replace(/s$/, '').replace(/renner$/, '')} <span class="muted">${rng(s, id, Object.entries(TYPES).find(t => t[1][0] === best.l)![1][1].reduce((a, k) => row[k] > row[a] ? k : a), best.v)}</span></td>
         <td class="num">${rng(s, id, 'potential', row.potential)}</td><td class="num">${row.team_id ? row.contract_until : '–'}</td>
         <td class="num" data-v="${sv.lo}">${sv.exact ? eur(sv.lo) : `${eur(sv.lo)}–${eur(sv.hi).replace('€ ', '')}`}</td></tr>`;
@@ -90,6 +91,6 @@ export function registerScouting(app: Hono, { getSeason, gpage, nlDate, rlink, t
     const s = need(); if (!s) return c.redirect('/spel');
     const f = await c.req.parseBody();
     const res = offerContract(s, +c.req.param('id'), Math.round(+f.salaris || 0), +f.tm || 2028);
-    return c.redirect(`/spel/renner/${c.req.param('id')}?m=${encodeURIComponent(res.msg)}`);
+    return c.redirect(`/spel/renner/${c.req.param('id')}?tab=contract&m=${encodeURIComponent(res.msg)}`);
   });
 }

@@ -37,6 +37,10 @@ tr:hover td{background:#14262c}th.sortable{cursor:pointer;user-select:none}th.so
 .cols{display:grid;grid-template-columns:2fr 1fr;gap:16px}.mine td{background:#1b2a14}.scroll{overflow-x:auto;border-radius:12px}main{max-width:1400px}</style></head><body>
 <header><a href="/spel" class="logo" title="Naar het spel"><b>Cy<span>manager</span></b><small class="ver">v${VERSION}</small></a>${headerMid}<a href="/beheer" style="margin-left:auto" title="Data, ijking en databrowser">⚙ Beheer</a></header>
 <main>${body}</main><div id="hc"></div><script>
+(()=>{const nav=document.querySelector('.tabs[data-tabs]')||[...document.querySelectorAll('.tabs')].find(t=>t.querySelector('a[data-tab]'));if(!nav)return;
+ const show=k=>{document.querySelectorAll('section.tab').forEach(x=>x.style.display=x.id==='tab-'+k?'block':'none');nav.querySelectorAll('a[data-tab]').forEach(a=>a.classList.toggle('on',a.dataset.tab===k));};
+ const pick=()=>{const h=location.hash.slice(1),q=new URLSearchParams(location.search).get('tab');const k=[h,q,nav.dataset.default].find(x=>x&&document.getElementById('tab-'+x))||nav.querySelector('a[data-tab]').dataset.tab;show(k);};
+ addEventListener('hashchange',pick);pick();})();
 (()=>{const hh=()=>document.documentElement.style.setProperty('--hh',(document.querySelector('header')?.offsetHeight||62)+'px');hh();addEventListener('resize',hh);})();
 (()=>{const T={'Gem':'Gemiddelde rating (0–99)','Vorm':'Vorm vandaag; 100 = normaal, hoger = beter','Verm.':'Vermoeidheid; boven 85% kan een renner niet starten','Dagen':'Koersdagen gereden / streefaantal dit seizoen',
 'Geschikt':'Hoe goed de renner bij dit parcours past (0–99)','Lft':'Leeftijd','Zeges':'Overwinningen dit seizoen','UCI':'UCI-punten dit seizoen','Kwal.':'Kwaliteit van het staflid (1–99)','Klasse':'UCI-klasse: 1.=eendags, 2.=rittenkoers; UWT > Pro > 1 > 2',

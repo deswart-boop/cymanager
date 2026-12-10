@@ -8,6 +8,10 @@ import { balance } from './economy.ts';
 export interface Rep { score: number; parts: { key: string; label: string; value: number; max: number; text: string }[] }
 
 export function reputation(s: Season): Rep {
+  const c = (s as any)._rep; if (c && c.date === s.date && c.n === s.db.prepare('SELECT count(*) n FROM finance').get()!['n' as any]) return c.r;
+  const r = computeRep(s); (s as any)._rep = { date: s.date, n: (s.db.prepare('SELECT count(*) n FROM finance').get() as any).n, r }; return r;
+}
+function computeRep(s: Season): Rep {
   const me = s.focus!;
   const pts = (s.db.prepare('SELECT COALESCE(sum(points),0) p FROM uci_points WHERE team_id = ?').get(me) as any).p as number;
   const wins = (s.db.prepare("SELECT count(*) n FROM results r JOIN startlist sl ON sl.race_id = r.race_id AND sl.rider_id = r.rider_id WHERE sl.team_id = ? AND r.rank = 1 AND r.status = 'ok'").get(me) as any).n as number;

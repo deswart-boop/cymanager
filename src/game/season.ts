@@ -18,7 +18,8 @@ import { continentOf, fieldSize, importance, countryName } from './world.ts';
 import { savePath, SEASON_START } from './setup.ts';
 import { offerInvitations, eligibleFor, needsInvite, getPlan, SELECT_LEAD } from './manager.ts';
 import type { Tactic } from '../sim/types.ts';
-import { scoutDaily } from './scouting.ts';
+import { scoutDaily, decideOffers } from './scouting.ts';
+import { transferDaily } from './transfers.ts';
 import { autoRoles, getStagePlan, stagePlanToSim } from './manager.ts';
 import { developMonthly, snapshotStart } from './development.ts';
 import { reputation, logReputation } from './reputation.ts';
@@ -54,6 +55,7 @@ export class Season {
 
   constructor(public name: string) {
     this.db = new DatabaseSync(savePath(name));
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32000;');   // sneller, ook op een Docker-volume onder Windows
     this.db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));   // nieuwe tabellen ook in oudere saves
     fixOneDayTimeTrials(this.db);
     for (const sql of ['ALTER TABLE staff ADD COLUMN parttime INTEGER NOT NULL DEFAULT 0']) { try { this.db.exec(sql); } catch { /* bestaat al */ } }
@@ -126,7 +128,14 @@ export class Season {
     return !(s.injury_until && s.injury_until > date) && !(s.busy_until && s.busy_until >= date) && s.fatigue < 0.85;
   }
   /** Ploegranking: UCI-punten (seizoen) van de beste 10 + basis uit sterkte */
+  private _ts = { date: '', map: new Map<string, number>() };
+  /** Sterkte van een ploeg (UCI-punten top 10 + basis), per dag gecachet */
   teamScore(teamId: string) {
+    if (this._ts.date !== this.date) this._ts = { date: this.date, map: new Map() };
+    const c = this._ts.map.get(teamId); if (c != null) return c;
+    const v = this._teamScore(teamId); this._ts.map.set(teamId, v); return v;
+  }
+  private _teamScore(teamId: string) {
     const pts = (this.db.prepare(`SELECT points FROM (SELECT rider_id, sum(points) points FROM uci_points WHERE team_id = ? GROUP BY rider_id) ORDER BY points DESC LIMIT 10`).all(teamId) as any[])
       .reduce((a, r) => a + r.points, 0);
     return pts + this.teams.get(teamId)!.strength * 20;
@@ -417,6 +426,8 @@ export class Season {
       const insC = this.db.prepare('INSERT INTO classifications (race_id, kind, rank, rider_id, value) VALUES (?, ?, ?, ?, ?)');
       for (const [kind, rows] of [['gc', rr.gc], ['points', rr.points], ['kom', rr.kom], ['youth', rr.youth]] as const)
         rows.forEach((r, k) => insC.run(race.id, kind, k + 1, r.riderId, r.value));
+      // AK na elke rit (niet na de laatste: dat is het eindklassement)
+      rr.gcAfter.slice(0, -1).forEach((rows, i) => rows.forEach((r, k) => insC.run(race.id, `gc:${i}`, k + 1, r.riderId, r.value)));
     }
     const insU = this.db.prepare('INSERT INTO uci_points (rider_id, team_id, race_id, date, points) VALUES (?, ?, ?, ?, ?)');
     for (const [id, pts] of rr.uci) insU.run(id, riders.get(id)!.teamId, race.id, race.end_date, pts);
@@ -522,7 +533,7 @@ export class Season {
       if (d.slice(8) === '01' && d.slice(5, 7) !== '01') { if (this.manual) snapshotStart(this, d); developMonthly(this, d); }
       if (this.manual) {
         if (d.slice(8) === '01') { logReputation(this, d); monthlyFinances(this, d); if (delegationMode(this.db, 'programma') === 'automatisch') autoProgram(this); }
-        expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d); scoutDaily(this, d);
+        expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d); scoutDaily(this, d); decideOffers(this, d); transferDaily(this, d);
       }
       this.daily(d);
       this.date = addDays(d, 1);

@@ -4,6 +4,7 @@
  */
 import type { Season } from './season.ts';
 import { fieldSize } from './world.ts';
+import { rng, hashSeed } from '../import/util.ts';
 
 function pointsMap(s: Season) {
   const key = `q-${s.date}`;
@@ -22,10 +23,11 @@ function pointsMap(s: Season) {
 export function startRiders(s: Season, raceId: string): { ids: number[]; expected: boolean } {
   const real = (s.db.prepare('SELECT rider_id FROM startlist WHERE race_id = ?').all(raceId) as any[]).map(r => r.rider_id);
   if (real.length) return { ids: real, expected: false };
-  const spec = s.specById.get(raceId)!; const pts = pointsMap(s);
+  // nog niet verreden: per ploeg de renners die de ploegleider waarschijnlijk meeneemt (niet simpelweg de sterksten)
+  const spec = s.specById.get(raceId)!;
   const per = fieldSize(spec.race.class, raceId, !!spec.race.is_stage_race).perTeam || 6;
   const ids: number[] = [];
-  for (const t of s.entries.get(raceId)?.keys() ?? []) ids.push(...(s.teams.get(t)?.riders ?? []).slice().sort((a, b) => (pts.get(b) ?? 0) - (pts.get(a) ?? 0)).slice(0, per));
+  for (const t of s.entries.get(raceId)?.keys() ?? []) ids.push(...s.selectRiders(spec, t, per, rng(hashSeed(`q-${raceId}-${t}`))));
   return { ids, expected: true };
 }
 
@@ -42,7 +44,8 @@ export function qualityPercentile(s: Season, raceId: string) {
   const cls = s.specById.get(raceId)!.race.class;
   const key = `qp-${s.date}-${cls}`;
   const c = (s as any)._qpc ??= {};
-  if (!c[key]) c[key] = s.specs.filter(sp => sp.race.class === cls && (s.entries.get(sp.race.id)?.size ?? 0) > 0).map(sp => quality(s, sp.race.id).score);
+  // vergelijken met koersen van dezelfde klasse die al verreden zijn (echte startlijsten)
+  if (!c[key]) c[key] = s.specs.filter(sp => sp.race.class === cls && s.status.get(sp.race.id) === 'verreden').map(sp => quality(s, sp.race.id).score);
   const all: number[] = c[key]; const me = quality(s, raceId).score;
   if (all.length < 3) return null;
   return Math.round(100 * all.filter(x => x < me).length / all.length);

@@ -1,5 +1,16 @@
 # Wat is nieuw
 
+## 0.10.0
+- Contractaanbod met bedenktijd (3–10 dagen): zichtbaar in de ploeg, bij vrije renners en op de rennerspagina; intrekken kan; antwoord (getekend, tegenvoorstel, nee) in het postvak
+- Advies van je staf bij contracten (ploegleider bij eigen renners, scout bij vrije renners): wat te bieden, of hij past, budget
+- Overnamebiedingen van grotere ploegen vanaf 1 augustus: verkopen (afkoopsom naar je kas) of weigeren; aflopend contract niet verlengd → hij tekent elders voor 2028
+- Rennerspagina met tabbladen: Algemeen, Contract, Uitslagen, Programma, Ontwikkeling
+- Uitslag van rittenkoersen opnieuw ingedeeld: etappebalk, per etappe rituitslag en AK, eindstand met algemeen, punten, berg en jongeren
+- Vinkje "alleen mijn renners" boven elke uitslag (onthouden)
+- Startlijstkwaliteit in de samenvatting van de koers; verwachte startlijst volgens de ploegleiders, vergelijking met al verreden koersen
+- Eigen ploeg vetgedrukt bij de deelnemers
+- Sneller: SQLite in WAL-modus, caches voor ploegsterkte en aanzien (±25% sneller doorspelen)
+
 ## 0.9.0
 - Rittenkoersen rit voor rit: de klok stopt elke avond met verslag, uitslag, klassement en je renners; je past het plan voor de volgende etappe aan
 - Etappeschema op de selectiepagina: per etappe tactiek, waarvoor de ploeg rijdt en een bijzondere rol (ingevuld door de ploegleider)
