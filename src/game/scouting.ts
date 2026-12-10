@@ -134,3 +134,47 @@ export function offerContract(s: Season, id: number, salary: number, until: numb
   s.message('contract', `${r.name} tekent bij ${t.name}`, `Contract t/m ${until}, € ${salary.toLocaleString('nl-NL')} per jaar.`, `renner:${id}`);
   return { ok: true, msg: `${r.name} heeft getekend!` };
 }
+
+// ------------------------------------------------ contract verlengen (eigen renners)
+export function seasonPerf(s: Season, id: number) {
+  const pts = (s.db.prepare('SELECT COALESCE(sum(points),0) p FROM uci_points WHERE rider_id = ?').get(id) as any).p as number;
+  const wins = (s.db.prepare("SELECT count(*) n FROM results WHERE rider_id = ? AND rank = 1 AND status = 'ok'").get(id) as any).n as number;
+  return { pts, wins };
+}
+/** Wat een eigen renner vraagt voor een verlenging t/m `until` */
+export function extensionAsk(s: Season, id: number, until: number) {
+  const row = riderRow(s, id); const age = s.riders.get(id)?.age ?? 25; const st = s.state.get(id);
+  const { pts, wins } = seasonPerf(s, id);
+  let ask = askingSalary(s, id) * (1 + Math.min(0.6, pts / 400) + Math.min(0.3, wins * 0.06));
+  const years = until - 2027;
+  if (age <= 24 && row.potential - row.average > 6) ask *= 1 + 0.08 * (years - 1);   // talent wil niet te lang vastliggen
+  if (age >= 31) ask *= 1 - 0.03 * (years - 1);                                         // ouder: zekerheid is ook wat waard
+  const expected = Math.max(1, (st?.target_days || 55) * (+s.date.slice(5, 7)) / 12);
+  if (st && st.race_days < expected * 0.5) ask *= 1.1;                                  // weinig koersdagen gehad: minder gretig
+  return Math.max(row.salary, Math.round(ask / 500) * 500);
+}
+export function extensionWilling(s: Season, id: number): string | null {
+  const row = riderRow(s, id); const age = s.riders.get(id)?.age ?? 25; const rep = teamReputation(s);
+  const ref = s.db.prepare('SELECT * FROM contract_refused WHERE rider_id = ?').get(id) as any;
+  if (row.average >= 66 + rep * 2) return 'is te goed geworden voor een Continental-ploeg en wacht op een aanbod van een grotere ploeg';
+  if (age <= 24 && row.potential >= 78 + rep * 2) return 'is een groot talent en wil de stap naar een ProTeam of WorldTeam zetten';
+  if (age >= 38) return 'stopt na dit seizoen';
+  if (ref && daysSince(ref.date, s.date) < 30) return 'wil er voorlopig niet meer over praten (probeer het over een paar weken opnieuw)';
+  return null;
+}
+const daysSince = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 864e5;
+export function offerExtension(s: Season, id: number, salary: number, until: number): { ok: boolean; msg: string } {
+  const row = riderRow(s, id); const r = s.riders.get(id);
+  if (!row || !r || row.team_id !== s.focus) return { ok: false, msg: 'dit is geen renner van jouw ploeg' };
+  if (until <= row.contract_until || until > 2030) return { ok: false, msg: `kies een einddatum na ${row.contract_until} (uiterlijk 2030)` };
+  const no = extensionWilling(s, id);
+  if (no) { s.db.prepare('INSERT OR REPLACE INTO contract_refused (rider_id, date, reason) VALUES (?, ?, ?)').run(id, s.date, no); s.message('contract', `${r.name} wil niet verlengen`, `${r.name} ${no}.`, `renner:${id}`); return { ok: false, msg: `${r.name} ${no}` }; }
+  const ask = extensionAsk(s, id, until);
+  if (salary < ask * 0.8) { s.db.prepare('INSERT OR REPLACE INTO contract_refused (rider_id, date, reason) VALUES (?, ?, ?)').run(id, s.date, 'bod veel te laag'); return { ok: false, msg: `${r.name} voelt zich niet serieus genomen en wil er een paar weken niet over praten` }; }
+  if (salary < ask * 0.95) return { ok: false, msg: `${r.name} wil wel verlengen, maar vraagt ± € ${ask.toLocaleString('nl-NL')} per jaar` };
+  s.db.prepare('INSERT OR REPLACE INTO contract_next (rider_id, salary, until, signed) VALUES (?, ?, ?, ?)').run(id, salary, until, s.date);
+  s.db.prepare('UPDATE riders SET contract_until = ? WHERE id = ?').run(until, id);
+  s.db.prepare('DELETE FROM contract_refused WHERE rider_id = ?').run(id);
+  s.message('contract', `${r.name} verlengt t/m ${until}`, `Nieuw salaris € ${salary.toLocaleString('nl-NL')} per jaar vanaf 1 januari ${2028}; dit seizoen loopt het huidige contract door.`, `renner:${id}`);
+  return { ok: true, msg: `${r.name} verlengt t/m ${until}!` };
+}

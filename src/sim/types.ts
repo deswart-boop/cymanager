@@ -24,7 +24,7 @@ export interface SimRider {
 export type Role = 'kopman' | 'sprinter' | 'leadout' | 'knecht' | 'vlucht' | 'vrij';
 
 /** Tactiek per ploeg voor een koers/rit */
-export type Tactic = 'auto' | 'vlucht' | 'sprint' | 'klassement' | 'aanvallen' | 'verdedigen' | 'controle';
+export type Tactic = 'auto' | 'vlucht' | 'sprint' | 'klassement' | 'aanvallen' | 'verdedigen' | 'controle' | 'veilig' | 'volbak';
 
 export interface StageSpec {
   label: string;

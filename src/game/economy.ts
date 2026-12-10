@@ -258,7 +258,7 @@ export function maybeSponsorOffer(s: Season, date: string) {
   const R = rng(hashSeed(`${s.seed}-offer-${date}`));
   // aanzien: positie onder Continental-ploegen + resultaten
   const pts = (s.db.prepare('SELECT COALESCE(sum(points),0) p FROM uci_points WHERE team_id = ?').get(s.focus) as any).p;
-  const rep = Math.min(5, 2 + pts / 250 + q / 60);
+  const rep = Math.min(5, 1.6 + reputation(s).score / 40 + q / 60);   // aanzien en commercieel medewerker
   const slot = R.pick(['fiets', 'onderdelen', 'banden', 'kleding', 'helm', 'helm', 'voeding', 'voeding', 'banden', 'co'] as Slot[]);
   const exp = addDays(date, 14);
   let row: any;
@@ -316,10 +316,7 @@ export function rejectSponsor(s: Season, id: number) { s.db.prepare("UPDATE spon
 export function expireOffers(s: Season, date: string) { s.db.prepare("UPDATE sponsors SET status = 'verlopen' WHERE status = 'aanbod' AND expires < ?").run(date); }
 
 // ================================================================ staf aannemen / ontslaan
-export function teamReputation(s: Season) {
-  const pts = (s.db.prepare('SELECT COALESCE(sum(points),0) p FROM uci_points WHERE team_id = ?').get(s.focus) as any).p;
-  return pts >= 600 ? 2 : pts >= 250 ? 1 : 0;
-}
+export function teamReputation(s: Season) { return repLevel(reputation(s).score); }
 export function hireStaff(s: Season, id: number, parttime = false) {
   const st = s.db.prepare('SELECT * FROM staff WHERE id = ? AND team_id IS NULL').get(id) as any;
   if (!st) return 'niet (meer) beschikbaar';
@@ -408,3 +405,5 @@ export function isScouted(s: Season, riderId: number) {
   return c.has(riderId);
 }
 export const clearScoutCache = (s: Season) => { (s as any)._known = null; };
+
+import { reputation, repLevel } from './reputation.ts';

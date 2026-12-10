@@ -10,7 +10,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { rng, hashSeed, addDays, daysBetween, type Rng } from '../import/util.ts';
 import { toSimRider } from '../sim/load.ts';
-import { simulateRace, type RaceResult } from '../sim/race.ts';
+import { simulateRace, RaceSim, type RaceResult } from '../sim/race.ts';
 import { stageReport } from '../sim/report.ts';
 import type { SimRider } from '../sim/types.ts';
 import { loadRaceSpecs, raceFit, sprintFit, type RaceSpec } from './fit.ts';
@@ -19,8 +19,9 @@ import { savePath, SEASON_START } from './setup.ts';
 import { offerInvitations, eligibleFor, needsInvite, getPlan, SELECT_LEAD } from './manager.ts';
 import type { Tactic } from '../sim/types.ts';
 import { scoutDaily } from './scouting.ts';
-import { autoRoles } from './manager.ts';
+import { autoRoles, getStagePlan, stagePlanToSim } from './manager.ts';
 import { developMonthly, snapshotStart } from './development.ts';
+import { reputation, logReputation } from './reputation.ts';
 import { materialOf, applyMaterial, mechFactorOf, recoveryFactorOf, staffQ, dsBonusOf, raceFinances, monthlyFinances, maybeSponsorOffer, expireOffers, campsDaily, delegationMode, autoProgram } from './economy.ts';
 
 interface State { form_base: number; fatigue: number; injury_until: string | null; injury: string | null; race_days: number; target_days: number;
@@ -47,6 +48,8 @@ export class Season {
   committed = new Map<string, Map<string, number>>();         // team -> date -> renners vastgelegd
   status = new Map<string, string>();
   fitCache = new Map<string, number>();
+  /** Rittenkoersen van de speler die rit voor rit gereden worden */
+  live = new Map<string, { sim: RaceSim; spec: RaceSpec; roles: Map<number, string> }>();
   log: string[] = [];
 
   constructor(public name: string) {
@@ -75,6 +78,11 @@ export class Season {
       this.commit(e.team_id, this.specById.get(e.race_id)!);
     }
     for (const s of this.db.prepare('SELECT race_id, status FROM race_state').all() as any[]) this.status.set(s.race_id, s.status);
+    for (const l of this.db.prepare('SELECT * FROM race_live').all() as any[]) {   // lopende rittenkoersen herstellen
+      const spec = this.specById.get(l.race_id); if (!spec) continue;
+      const sim = RaceSim.fromJSON(JSON.parse(l.state));
+      this.live.set(l.race_id, { sim, spec, roles: new Map(Object.entries(JSON.parse(l.roles)).map(([k, v]) => [+k, v as string])) });
+    }
   }
 
   // --------------------------------------------------------------- hulp
@@ -206,6 +214,7 @@ export class Season {
     if (req.status === 'aangemeld') {
       const t = this.teams.get(me)!;
       let p = /\.2$/.test(race.class) ? 0.95 : /\.1$/.test(race.class) ? (race.country === t.country ? 0.8 : 0.55) : 0.25;
+      if (this.manual && !/\.2$/.test(race.class)) p = Math.min(0.95, p * (0.75 + reputation(this).score / 100));   // aanzien helpt bij een wildcard
       if (!eligibleFor(this, spec)) p = 0;
       if (this.R.next() < p && makeRoom()) {
         chosen.set(me, needsInvite(spec) ? 'wildcard' : 'open'); setStatus('ingeschreven');
@@ -337,8 +346,44 @@ export class Season {
     if (plan && this.focus) tactics[this.focus] = plan.tactic;
     for (const r of sl) r.role = roles.get(r.id) as any;
     const leaders = new Set([...roles.entries()].filter(([, v]) => v === 'kopman').map(([k]) => k));
+    // kleine ploegen gaan in grote koersen soms alles voor de vroege vlucht
+    if (/UWT|Pro/.test(race.class)) for (const [team] of byTeam) if (team !== this.focus && this.teams.get(team)?.class !== 'WT' && hashSeed(`${this.seed}-${race.id}-${team}-v`) % 4 === 0) tactics[team] = 'vlucht';
+    if (playerIn && spec.stages.length > 1) {   // rit voor rit, zodat de speler 's avonds kan bijsturen
+      const sim = new RaceSim({ id: race.id, name: race.name, class: race.class, stages: spec.stages, startlist: sl, tactics, leaders });
+      this.live.set(race.id, { sim, spec, roles });
+      for (const r of sl) { const st = this.state.get(r.id)!; st.busy_until = race.end_date; }
+      this.setStatus(race.id, 'bezig');
+      this.runLive(race.id, race.start_date);
+      return;
+    }
     const rr = simulateRace({ id: race.id, name: race.name, class: race.class, stages: spec.stages, startlist: sl, tactics, leaders }, rng(hashSeed(`${this.seed}-${race.id}`)));
     this.store(spec, rr, sl, roles);
+  }
+
+  stageDate(spec: RaceSpec, i: number) { return spec.stages[i]?.date ?? addDays(spec.race.start_date, i); }
+
+  /** Rijd de ritten van een lopende koers tot en met dag d. Geeft 'klaar' of 'etappe' terug. */
+  runLive(raceId: string, d: string): 'klaar' | 'etappe' | null {
+    const L = this.live.get(raceId); if (!L) return null;
+    const { sim, spec } = L;
+    let ran = false;
+    while (!sim.done && this.stageDate(spec, sim.next) <= d) {
+      const i = sim.next;
+      const ids = sim.riders.filter(r => r.teamId === this.focus && !sim.out.includes(r.id)).map(r => r.id);
+      const base = Object.fromEntries(ids.map(id => [id, L.roles.get(id) ?? 'knecht']));
+      const row = getStagePlan(this, spec, base)[i];
+      const plan = this.focus && ids.length ? stagePlanToSim(this, row, this.focus, base, ids) : {};
+      sim.step(rng(hashSeed(`${this.seed}-${raceId}-${i}`)), plan);
+      ran = true;
+    }
+    if (sim.done) {
+      this.live.delete(raceId);
+      this.db.prepare('DELETE FROM race_live WHERE race_id = ?').run(raceId);
+      this.store(spec, sim.result(), sim.input.startlist, L.roles);
+      return 'klaar';
+    }
+    this.db.prepare('INSERT OR REPLACE INTO race_live (race_id, state, roles) VALUES (?, ?, ?)').run(raceId, JSON.stringify(sim), JSON.stringify(Object.fromEntries(L.roles)));
+    return ran ? 'etappe' : null;
   }
 
   private setStatus(raceId: string, st: string, winner?: number, starters?: number) {
@@ -400,7 +445,7 @@ export class Season {
         raceFinances(this, spec, myIds, stageRanks, gcRanks, wins);
       }
       this.message('uitslag', `${race.name}: ${riders.get(winner)!.name} wint`,
-        best ? `Beste renner van jouw ploeg: ${riders.get(best.id)!.name}, ${best.k + 1}e.` : 'Geen renner van jouw ploeg in de uitslag.', race.id);
+        (best ? `Beste renner van jouw ploeg: ${riders.get(best.id)!.name}, ${best.k + 1}e.` : 'Geen renner van jouw ploeg in de uitslag.') + ` UCI-punten voor de ploeg: +${[...rr.uci.entries()].filter(([id]) => riders.get(id)?.teamId === this.focus).reduce((a, [, v]) => a + v, 0)}.`, race.id);
     }
   }
 
@@ -467,19 +512,22 @@ export class Season {
       offerInvitations(this, d);
       const lead = addDays(d, ENTRY_LEAD);
       for (const s of this.specs) if (s.race.start_date === lead && this.status.get(s.race.id) === 'gepland') this.decideEntries(s);
-      let ownRaceEnded = false;
-      for (const s of this.specs) if (s.race.start_date === d && this.status.get(s.race.id) !== 'verreden' && this.status.get(s.race.id) !== 'geannuleerd') {
+      let ownRaceEnded = false, stageDone: string | null = null;
+      for (const id of [...this.live.keys()]) { const r = this.runLive(id, d); if (r === 'klaar') ownRaceEnded = true; else if (r === 'etappe') stageDone = id; }
+      for (const s of this.specs) if (s.race.start_date === d && !['verreden', 'geannuleerd', 'bezig'].includes(this.status.get(s.race.id)!)) {
         this.runRace(s); races++;
-        if (this.focus && this.entries.get(s.race.id)?.has(this.focus)) ownRaceEnded = true;
+        if (this.live.has(s.race.id)) stageDone = s.race.id;
+        else if (this.focus && this.entries.get(s.race.id)?.has(this.focus)) ownRaceEnded = true;
       }
       if (d.slice(8) === '01' && d.slice(5, 7) !== '01') { if (this.manual) snapshotStart(this, d); developMonthly(this, d); }
       if (this.manual) {
-        if (d.slice(8) === '01') { monthlyFinances(this, d); if (delegationMode(this.db, 'programma') === 'automatisch') autoProgram(this); }
+        if (d.slice(8) === '01') { logReputation(this, d); monthlyFinances(this, d); if (delegationMode(this.db, 'programma') === 'automatisch') autoProgram(this); }
         expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d); scoutDaily(this, d);
       }
       this.daily(d);
       this.date = addDays(d, 1);
       if (stopAtDecision && !deadlinesOnly && ownRaceEnded) { reason = 'uitslag'; break; }
+      if (stopAtDecision && !deadlinesOnly && stageDone) { reason = `etappe:${stageDone}`; break; }
     }
     this.save();
     this.db.exec('COMMIT');

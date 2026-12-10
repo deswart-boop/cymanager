@@ -113,8 +113,8 @@ function simulateRoad(spec: StageSpec, riders: SimRider[], opts: StageOptions, R
   const teamSize = new Map<string, number>();
   for (const r of riders) teamSize.set(r.teamId, (teamSize.get(r.teamId) ?? 0) + 1);
   const hasRoles = new Set(riders.filter(r => r.role).map(r => r.teamId));   // ploegen met expliciete rollen
-  const roleLeaders = riders.filter(r => r.role === 'kopman').map(r => r.id);
-  const leaders = roleLeaders.length || hasRoles.size ? new Set([...roleLeaders, ...(opts.leaders ?? [])].filter(id => { const x = riders.find(r => r.id === id); return x && (!hasRoles.has(x.teamId) || x.role === 'kopman'); }))
+  const roleLeaders = riders.filter(r => r.role === 'kopman' || (r.role === 'sprinter' && !riders.some(x => x.teamId === r.teamId && x.role === 'kopman'))).map(r => r.id);
+  const leaders = roleLeaders.length || hasRoles.size ? new Set([...roleLeaders, ...(opts.leaders ?? [])].filter(id => { const x = riders.find(r => r.id === id); return x && (!hasRoles.has(x.teamId) || roleLeaders.includes(x.id)); }))
     : opts.leaders?.size ? opts.leaders : (() => { const best = new Map<string, SimRider>();
     for (const r of riders) { const b = best.get(r.teamId); if (!b || terrainStrength(r, spec, opts.oneDay, p) > terrainStrength(b, spec, opts.oneDay, p)) best.set(r.teamId, r); }
     return new Set([...best.values()].map(r => r.id)); })();
@@ -411,9 +411,15 @@ function simulateTTT(spec: StageSpec, riders: SimRider[], opts: StageOptions, R:
     const str = rs.map(r => ({ r, s: eff(0.6 * r.r.tt_long + 0.4 * r.r.flat, r) })).sort((a, b) => b.s - a.s);
     const top = str.slice(0, Math.min(5, str.length));
     const TS = top.reduce((a, b) => a + b.s, 0) / top.length;
-    const t = D / (base * (1 + (TS - 75) * p.ttPerPoint * 0.8) * (1 + R.normal(0, p.sigmaTT))) * 3600;
+    // tempo: veilig = iets trager, iedereen blijft bij elkaar; volle bak = sneller, maar meer spreiding en zwakkeren vallen af
+    const tempo = opts.tactics?.[team];
+    const speed = tempo === 'veilig' ? 0.994 : tempo === 'volbak' ? 1.006 : 1;
+    const sig = p.sigmaTT * (tempo === 'volbak' ? 1.4 : tempo === 'veilig' ? 0.8 : 1);
+    let t = D / (base * (1 + (TS - 75) * p.ttPerPoint * 0.8) * speed * (1 + R.normal(0, sig))) * 3600;
+    if (tempo === 'volbak' && R.next() < 0.06) t += R.range(15, 45);   // pech of een renner die de trein breekt
     teamTimes.push({ team, t });
-    for (const x of str) res.push({ r: x.r, t: x.s < TS - 15 ? t + (TS - x.s) * D * 0.8 : t });
+    const drop = tempo === 'veilig' ? 25 : tempo === 'volbak' ? 9 : 15;
+    for (const x of str) res.push({ r: x.r, t: x.s < TS - drop ? t + (TS - x.s) * D * 0.8 : t });
   }
   res.sort((a, b) => a.t - b.t);
   const best = res[0].t;

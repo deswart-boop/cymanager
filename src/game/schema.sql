@@ -221,3 +221,10 @@ CREATE TABLE IF NOT EXISTS shortlist (rider_id INTEGER PRIMARY KEY, added TEXT N
 CREATE TABLE IF NOT EXISTS player_roles (race_id TEXT NOT NULL, rider_id INTEGER NOT NULL, role TEXT NOT NULL, PRIMARY KEY (race_id, rider_id));
 CREATE TABLE IF NOT EXISTS rating_log (rider_id INTEGER NOT NULL, date TEXT NOT NULL, average REAL NOT NULL, ratings TEXT, PRIMARY KEY (rider_id, date));
 CREATE TABLE IF NOT EXISTS training_focus (rider_id INTEGER PRIMARY KEY, focus TEXT NOT NULL);
+
+-- ===== v0.9: etappeplan, lopende koersen, contractverlenging, aanzien =====
+CREATE TABLE IF NOT EXISTS stage_plan (race_id TEXT NOT NULL, stage_no INTEGER NOT NULL, tactic TEXT NOT NULL, focus TEXT NOT NULL, special_rider INTEGER, special_role TEXT, PRIMARY KEY (race_id, stage_no));
+CREATE TABLE IF NOT EXISTS race_live (race_id TEXT PRIMARY KEY, state TEXT NOT NULL, roles TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS contract_next (rider_id INTEGER PRIMARY KEY, salary INTEGER NOT NULL, until INTEGER NOT NULL, signed TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS contract_refused (rider_id INTEGER PRIMARY KEY, date TEXT NOT NULL, reason TEXT);
+CREATE TABLE IF NOT EXISTS reputation_log (date TEXT PRIMARY KEY, score REAL NOT NULL, parts TEXT NOT NULL);

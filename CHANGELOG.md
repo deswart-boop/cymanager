@@ -1,5 +1,17 @@
 # Wat is nieuw
 
+## 0.9.0
+- Rittenkoersen rit voor rit: de klok stopt elke avond met verslag, uitslag, klassement en je renners; je past het plan voor de volgende etappe aan
+- Etappeschema op de selectiepagina: per etappe tactiek, waarvoor de ploeg rijdt en een bijzondere rol (ingevuld door de ploegleider)
+- Nieuwe tactiek "Alles voor de vroege vlucht" (ook als snelknop); kleine AI-ploegen gebruiken hem soms in grote koersen
+- Tijdrit: geen rollen of tactiek; ploegentijdrit: tempo veilig of volle bak
+- Contract verlengen vanuit de ploeg en de rennerspagina (onderhandelen; toppers en talenten kunnen weigeren; nieuw salaris vanaf 2028)
+- Aanzien van de ploeg (0–100) op Bestuur en Vandaag, met opbouw, verloop en wat het oplevert (staf, renners, sponsors, wildcards)
+- UCI-punten bij de laatste uitslag, in de uitslagen en in de berichten
+- Staf in twee tabbladen: Mijn staf en Staf zoeken
+- Wildcard aangevraagd en afwijzingen duidelijk zichtbaar (rood) in de kalender en het postvak
+- AI-ploegen: kopman is altijd de beste renner voor het parcours, sprinter alleen bij een sprintfinale; ook een sprinter krijgt steun van de ploeg
+
 ## 0.8.0
 - Rollen per renner (kopman, sprinter, lead-out, knecht, vroege vlucht, vrije rol), eenvoudiger ploegtactiek en snelknoppen, ook "alles voor de punten"; AI-ploegen verdelen ook rollen
 - Ontwikkeling van alle renners elke maand: jong groeit naar de potentie, vanaf ±31 achteruit; trainingsfocus per eigen renner, pijltjes ▲▼ op de rennerspagina

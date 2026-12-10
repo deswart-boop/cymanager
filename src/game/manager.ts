@@ -10,6 +10,7 @@ import { fieldSize, importance , countryDistance, continentOf} from './world.ts'
 import type { Tactic } from '../sim/types.ts';
 import { setupEconomy } from './economy.ts';
 import { sprintFit } from './fit.ts';
+import { finishKindFor } from '../sim/engine.ts';
 
 export const INVITE_LEAD = 35;   // uitnodiging komt 35 dagen vooraf
 export const DEADLINE_LEAD = 22; // reageren uiterlijk 22 dagen vooraf (een dag voor de deelnemers vastliggen)
@@ -157,8 +158,8 @@ export function apply(s: Season, raceId: string) {
   if (spec.race.start_date <= addDays(s.date, DEADLINE_LEAD - 1)) return 'te laat: de deelnemers liggen (bijna) vast';
   if (!freeForTeam(s, spec)) return 'je ploeg rijdt dan al een andere koers (of er is te weinig tijd om te reizen)';
   const ex = s.db.prepare('SELECT status FROM player_requests WHERE race_id = ?').get(raceId) as any;
-  if (ex) return ex.status === 'uitgenodigd' ? 'er ligt al een uitnodiging klaar in je postvak' : 'al aangemeld';
-  s.db.prepare("INSERT INTO player_requests (race_id, kind, status, created, deadline) VALUES (?, 'aanmelding', 'aangemeld', ?, ?)").run(raceId, s.date, addDays(spec.race.start_date, -DEADLINE_LEAD));
+  if (ex) return ex.status === 'uitgenodigd' ? 'er ligt al een uitnodiging klaar in je postvak' : ex.status === 'afgewezen' ? 'de organisatie heeft al nee gezegd' : 'al aangemeld of aangevraagd';
+  s.db.prepare("INSERT INTO player_requests (race_id, kind, status, created, deadline) VALUES (?, ?, 'aangemeld', ?, ?)").run(raceId, needsInvite(spec) ? 'wildcard' : 'aanmelding', s.date, addDays(spec.race.start_date, -DEADLINE_LEAD));
   return null;
 }
 export function withdraw(s: Season, raceId: string) {
@@ -209,10 +210,11 @@ export function suggestProgram(s: Season) {
 // ------------------------------------------------------------------ selectie en tactiek
 export const TACTICS: Record<Tactic, string> = {
   auto: 'Afwachten (niet meejagen)', controle: 'Koers controleren (vlucht terughalen)', aanvallen: 'Aanvallend koersen', verdedigen: 'Klassement verdedigen',
-  vlucht: 'Mee in de vlucht (exposure)', sprint: 'Alles voor de sprint', klassement: 'Rijden voor het klassement',
+  vlucht: 'Alles voor de vroege vlucht', sprint: 'Alles voor de sprint', klassement: 'Rijden voor het klassement',
+  veilig: 'Ploegentijdrit: veilig (samen blijven)', volbak: 'Ploegentijdrit: volle bak',
 };
 /** Ploegtactieken die de speler kiest (de rest volgt uit de rollen) */
-export const TEAM_TACTICS: Tactic[] = ['controle', 'auto', 'aanvallen', 'verdedigen'];
+export const TEAM_TACTICS: Tactic[] = ['controle', 'auto', 'aanvallen', 'verdedigen', 'vlucht'];
 export const ROLES: Record<string, string> = { kopman: 'Kopman', sprinter: 'Sprinter', leadout: 'Lead-out', knecht: 'Knecht', vlucht: 'Vroege vlucht', vrij: 'Vrije rol' };
 
 export function savePlan(s: Season, raceId: string, riderIds: number[], tactic: Tactic, kopman: number | null, sprinter: number | null, roles: Record<number, string> = {}) {
@@ -273,24 +275,61 @@ export function travelGap(a: string | null, b: string | null) {
 export function autoRoles(s: Season, spec: RaceSpec, ids: number[], preset: 'kopman' | 'sprint' | 'punten' | 'auto' = 'auto'): Record<number, string> {
   const R = (id: number) => s.riders.get(id)!;
   const out: Record<number, string> = {};
+  if (!ids.length) return out;
   if (preset === 'punten') { for (const id of ids) out[id] = 'vrij'; return out; }
   const byFit = [...ids].sort((a, b) => s.fit(b, spec) - s.fit(a, spec));
-  const flat = spec.flatStages >= Math.max(1, spec.stages.length * 0.3);
   const sprinters = [...ids].sort((a, b) => sprintFit(R(b)) - sprintFit(R(a)));
-  const wantSprint = preset === 'sprint' || (preset === 'auto' && flat && sprintFit(R(sprinters[0])) > 65 && (spec.stages.length > 1 || s.fit(sprinters[0], spec) >= s.fit(byFit[0], spec) - 3));
-  let kop = byFit[0];
+  const oneDay = spec.stages.length === 1;
+  const sprintFinish = oneDay ? finishKindFor(spec.stages[0]) === 'sprint' : spec.stages.some(st => st.kind === 'road' && finishKindFor(st) === 'sprint');
+  const topSprinter = sprinters[0];
+  const wantSprint = preset === 'sprint' || (preset === 'auto' && sprintFinish && sprintFit(R(topSprinter)) > 65);
+  let kop: number | undefined = byFit[0];
   if (wantSprint) {
-    out[sprinters[0]] = 'sprinter';
-    if (spec.stages.length > 1 || preset !== 'sprint') { kop = byFit.find(id => id !== sprinters[0])!; if (preset === 'sprint' && spec.stages.length === 1) kop = undefined as any; }
-    else kop = undefined as any;
+    out[topSprinter] = 'sprinter';
+    // eendags met sprintfinale: de ploeg rijdt voor de sprinter; rittenkoers: kopman voor het klassement daarnaast
+    if (oneDay) kop = topSprinter === byFit[0] || preset === 'sprint' ? undefined : (s.fit(byFit[0], spec) > s.fit(topSprinter, spec) + 4 ? byFit[0] : undefined);
+    else kop = byFit.find(id => id !== topSprinter);
     const los = ids.filter(id => !out[id] && id !== kop).sort((a, b) => R(b).r.leadout - R(a).r.leadout);
     for (const id of los.slice(0, ids.length >= 6 ? 2 : 1)) if (R(id).r.leadout >= 55) out[id] = 'leadout';
   }
   if (kop != null) out[kop] = 'kopman';
   const rest = ids.filter(id => !out[id]);
-  // één renner in de vroege vlucht (kleinere ploegen, of bij een sprintkoers)
   const team = s.teams.get(R(ids[0]).teamId);
   if (rest.length >= 3 && (team?.class !== 'WT' || preset === 'kopman')) { const v = rest.sort((a, b) => R(b).h.aggression - R(a).h.aggression)[0]; out[v] = 'vlucht'; }
   for (const id of ids) out[id] ??= 'knecht';
   return out;
+}
+
+// ------------------------------------------------ etappeplan (rittenkoersen)
+export const STAGE_FOCUS: Record<string, string> = { klassement: 'Klassement', sprint: 'Sprint', vlucht: 'Vroege vlucht', vrij: 'Vrij (ieder zijn kans)' };
+export type StageRow = { stage_no: number; tactic: string; focus: string; special_rider: number | null; special_role: string | null };
+
+/** Voorstel van de ploegleider voor één etappe, op basis van parcours en rollen */
+export function defaultStageRow(spec: RaceSpec, i: number, roles: Record<number, string>): StageRow {
+  const st = spec.stages[i];
+  if (st.kind !== 'road') return { stage_no: i, tactic: st.kind === 'ttt' ? 'veilig' : 'auto', focus: 'klassement', special_rider: null, special_role: null };
+  const hasSprinter = Object.values(roles).includes('sprinter'), hasKop = Object.values(roles).includes('kopman');
+  if (st.profile <= 1 && hasSprinter) return { stage_no: i, tactic: 'controle', focus: 'sprint', special_rider: null, special_role: null };
+  if (st.profile >= 3 && hasKop) return { stage_no: i, tactic: st.profile >= 4 ? 'verdedigen' : 'auto', focus: 'klassement', special_rider: null, special_role: null };
+  return { stage_no: i, tactic: 'auto', focus: hasKop ? 'klassement' : 'vlucht', special_rider: null, special_role: null };
+}
+export function getStagePlan(s: Season, spec: RaceSpec, roles: Record<number, string>): StageRow[] {
+  const saved = new Map((s.db.prepare('SELECT * FROM stage_plan WHERE race_id = ?').all(spec.race.id) as any[]).map(r => [r.stage_no, r]));
+  return spec.stages.map((_, i) => saved.get(i) ?? defaultStageRow(spec, i, roles));
+}
+export function saveStageRow(s: Season, raceId: string, r: StageRow) {
+  s.db.prepare('INSERT OR REPLACE INTO stage_plan (race_id, stage_no, tactic, focus, special_rider, special_role) VALUES (?, ?, ?, ?, ?, ?)').run(raceId, r.stage_no, r.tactic, r.focus, r.special_rider, r.special_role);
+}
+/** Etappeplan omzetten naar tactiek en rollen voor de simulatie van die rit */
+export function stagePlanToSim(s: Season, row: StageRow, teamId: string, base: Record<number, string>, ids: number[]): { tactics: Record<string, Tactic>; roles: Record<number, string> } {
+  const roles: Record<number, string> = { ...base };
+  const R = (id: number) => s.riders.get(id)!;
+  if (row.focus === 'klassement') for (const id of ids) { if (roles[id] === 'sprinter') roles[id] = 'vrij'; else if (roles[id] === 'leadout') roles[id] = 'knecht'; }
+  if (row.focus === 'vrij') for (const id of ids) if (roles[id] !== 'kopman') roles[id] = 'vrij';
+  if (row.focus === 'vlucht' || row.tactic === 'vlucht') {
+    const cands = ids.filter(id => roles[id] !== 'kopman' && roles[id] !== 'sprinter').sort((a, b) => (roles[b] === 'vlucht' ? 100 : 0) + R(b).h.aggression - (roles[a] === 'vlucht' ? 100 : 0) - R(a).h.aggression);
+    cands.slice(0, row.tactic === 'vlucht' ? 3 : 2).forEach(id => { roles[id] = 'vlucht'; });
+  }
+  if (row.special_rider && row.special_role && ids.includes(row.special_rider)) roles[row.special_rider] = row.special_role;
+  return { tactics: { [teamId]: row.tactic as Tactic }, roles };
 }
