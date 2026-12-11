@@ -1,5 +1,14 @@
 # Wat is nieuw
 
+## 0.11.3
+- Maandelijks statusrapport (op de 1e van elke maand in het Postvak): highlights, lowlights, financiën, bestuur, scouting, renners met aandachtspunten, training en ontwikkeling, komende maand
+- Ploegnaam en klasse in de bovenbalk, tussen het logo en de datum
+- Ploeg-pagina: contractkolom direct na de naam (jaar links, daarachter verlengen / vertrekt / bedenktijd / verlengd); "verlengen" alleen bij contracten die in 2027 aflopen; schakelaar Overzicht | Ratings (onthoudt je keuze); programma en salarisruimte staan niet meer op deze pagina
+- Staf: kolom T/m direct na de naam, met verlengen (t/m 2028 of 2029, bedenktijd 2–5 dagen, tegenvoorstel of vertrek)
+- Financiën in tabbladen: Overzicht, Begroting (begroot tegenover werkelijk per post), Salarissen (salarisruimte, renners en staf, 2027 en 2028), Grootboek (filter op post en maand)
+- Bestuur zonder geldzaken: doelen, tevredenheid van het bestuur (was: vertrouwen) met de factoren die meetellen en het verloop, verzoek om meer salarisruimte, aanzien
+- De doelen tellen elke maand een beetje mee in de tevredenheid (+1 op schema, −1 achter); een rode kas kost elke maand 1 punt
+
 ## 0.11.2
 - Contracten voor 2028: vanaf 1 augustus teken je renners van andere ploegen voor volgend seizoen – zonder afkoopsom als hun contract afloopt, anders met afkoopsom. Andere ploegen willen ze ook: hoe later, hoe groter de kans dat hij al elders tekende. Nieuw blok "Komt in 2028" op de Ploeg-pagina
 - Salarisruimte voor dit seizoen en 2028 op Ploeg, Financiën en Bestuur, en bij elk contractformulier ("na dit aanbod: …")

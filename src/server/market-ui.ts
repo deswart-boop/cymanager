@@ -9,7 +9,7 @@ import { isScouted } from '../game/economy.ts';
 import { rng, hashSeed } from '../import/util.ts';
 import { offerBuy, offerNext, pendingOffer, TYPES, startProspectScout, capacity, riderRow } from '../game/scouting.ts';
 import { nextBlocked, nextFee, nextSalaryAsk, isIncoming, roster2028, signsElsewhereOn } from '../game/market.ts';
-import { salaryRoom, roomLine, trust, TRUST_NAME, requestBlocked, requestMore, REASONS, conditions, YEAR, boardBlocks } from '../game/board.ts';
+import { salaryRoom, roomLine, trust, TRUST_NAME, requestBlocked, requestMore, REASONS, YEAR, boardBlocks, satisfactionFactors } from '../game/board.ts';
 import { latestReport, reportFresh, RATING_NL } from '../game/reports.ts';
 import { goalProgress } from '../game/manager.ts';
 import { clauseOf, buyBlocked, buyAsk, buySalaryAsk, marketValue, isStagiaire, stageBlocked, takeStagiaire, stageRequest, answerStageRequest, isKnownProspect,
@@ -110,7 +110,7 @@ export function roomCard(s: Season, cls = 'c6') {
   const row = (l: string, x: number, y: number, strong = false) => `<tr><td>${strong ? '<b>' + l + '</b>' : l}</td><td class="num">${cell(x, strong)}</td><td class="num">${cell(y, strong)}</td></tr>`;
   return `<div class="card ${cls}" id="salaris"><h3>Salarisruimte</h3><table><tr><th></th><th class="num">${YEAR}</th><th class="num">${YEAR + 1}</th></tr>
     ${row('Rennersbudget bestuur', a.budget, b.budget)}${row('Salarissen', -a.pay, -b.pay)}${row('Gereserveerd (bedenktijd)', -a.reserved, -b.reserved)}${row('Ruimte', a.room, b.room, true)}</table>
-    <p class="muted" style="font-size:12px">${YEAR + 1}: vertrekkers tellen niet mee, verlengingen met hun nieuwe salaris, aanwinsten voor ${YEAR + 1} wel. Het budget voor ${YEAR + 1} is voorlopig gelijk aan dit jaar. Over het budget heen mag: het verschil komt uit de kas, maar het bestuur kijkt mee. <a href="/spel/bestuur#salaris">Meer ruimte vragen →</a></p></div>`;
+    <p class="muted" style="font-size:12px">${YEAR + 1}: vertrekkers tellen niet mee, verlengingen met hun nieuwe salaris, aanwinsten voor ${YEAR + 1} wel. Het budget voor ${YEAR + 1} is voorlopig gelijk aan dit jaar. Over het budget heen mag: het verschil komt uit de kas, maar het bestuur kijkt mee. <a href="/spel/bestuur#salaris">Meer ruimte vragen bij het bestuur →</a></p></div>`;
 }
 
 /** Aanwinsten voor 2028 */
@@ -121,26 +121,30 @@ export function incomingCard(s: Season, rlink: (id: number, name: string, nation
     ${rows.map(x => { const r = s.riders.get(x.rider_id); return r ? `<tr><td>${rlink(r.id, r.name, r.nation)}</td><td>${esc(s.teams.get(x.from_team)?.name ?? '')}</td><td class="num">${r.age}</td><td class="num">${r.avg}</td><td class="num">${eur(x.salary)}</td><td class="num">${x.until}</td><td class="num">${x.fee ? eur(x.fee) : '–'}</td></tr>` : ''; }).join('')}</table></div>`;
 }
 
-/** Bestuur: vertrouwen, salarisruimte, verzoek om meer ruimte */
+/** Bestuur: tevredenheid (met factoren) en verzoek om meer salarisruimte. Geldzaken zelf staan op Financiën. */
 export function boardCard(s: Season) {
   const t = trust(s); const no = requestBlocked(s);
-  const log = s.db.prepare('SELECT * FROM board_log ORDER BY id DESC LIMIT 5').all() as any[];
+  const log = s.db.prepare('SELECT * FROM board_log ORDER BY id DESC LIMIT 6').all() as any[];
   const reqs = s.db.prepare('SELECT * FROM board_requests ORDER BY id DESC LIMIT 6').all() as any[];
-  const conds = conditions(s);
   const riders = s.teams.get(s.focus!)!.riders.map(id => s.riders.get(id)!).sort((a, b) => b.avg - a.avg);
-  return `<div class="card c6"><h3>Vertrouwen van het bestuur</h3><div style="display:flex;gap:20px;align-items:center"><div class="huge" style="font-size:46px">${t}</div><div><b>${TRUST_NAME(t)}</b><div class="bar" style="width:220px"><i class="${t >= 50 ? 'ok' : ''}" style="width:${t}%;${t < 30 ? 'background:#ff7a7a' : ''}"></i></div></div></div>
+  const room = salaryRoom(s, YEAR).room;
+  const hist = (s.db.prepare('SELECT date, value FROM board_log ORDER BY id').all() as any[]);
+  const pts = [{ date: '2027-01-01', value: 60 }, ...hist, { date: s.date, value: t }];
+  const W = 420, H = 70, xs = (i: number) => 8 + i * (W - 16) / Math.max(1, pts.length - 1), ys = (v: number) => H - 6 - v * (H - 12) / 100;
+  return `<div class="card c5"><h3>Tevredenheid van het bestuur</h3><div style="display:flex;gap:20px;align-items:center"><div class="huge" style="font-size:46px">${t}</div><div><b>${TRUST_NAME(t)}</b><div class="bar" style="width:200px"><i class="${t >= 50 ? 'ok' : ''}" style="width:${t}%;${t < 30 ? 'background:#ff7a7a' : ''}"></i></div></div></div>
+    ${pts.length > 2 ? `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;margin-top:8px"><polyline fill="none" stroke="var(--gold)" stroke-width="2" points="${pts.map((p, i) => `${xs(i).toFixed(1)},${ys(p.value).toFixed(1)}`).join(' ')}"/></svg>` : ''}
+    <table style="margin-top:8px">${satisfactionFactors(s).map(f => `<tr><td>${f.good ? '✅' : '⚠️'} ${f.label}</td><td class="muted" style="white-space:normal">${esc(f.text)}</td></tr>`).join('')}</table>
     ${boardBlocks(s) ? '<p class="warn">Het bestuur keurt geen nieuwe contracten goed tot de salarissen weer binnen het budget vallen.</p>' : ''}
-    ${log.length ? `<ul class="list" style="font-size:13px">${log.map(l => `<li>${nl(l.date)}: ${l.value} – ${esc(l.why)}</li>`).join('')}</ul>` : '<p class="muted">Het vertrouwen daalt als de salarissen boven het rennersbudget liggen, of als je een voorwaarde niet haalt.</p>'}
-    ${conds.length ? `<h4>Voorwaarden</h4>${conds.map(c => { const p = goalProgress(s, c.goal); return `<div class="goal"><b>${p.done ? '✅' : '🎯'} ${esc(c.goal.label)}</b><div class="muted">${esc(p.text)}</div></div>`; }).join('')}` : ''}</div>
-    ${roomCard(s)}
-    <div class="card c12"><h3>Meer salarisruimte vragen</h3>
+    ${log.length ? `<details style="margin-top:8px"><summary class="muted">Laatste veranderingen</summary><ul class="list" style="font-size:13px">${log.map(l => `<li>${nl(l.date)}: ${l.value} – ${esc(l.why)}</li>`).join('')}</ul></details>` : ''}
+    <p class="muted" style="font-size:12px">Elke maand telt mee: doelen op schema (+1) of achter (−1), salarissen boven het budget en een rode kas (−). Aan het eind van het seizoen volgt de echte beoordeling (fase 6). Cijfers staan op <a href="/spel/financien">Financiën</a>.</p></div>
+    <div class="card c12" id="salaris"><h3>Meer salarisruimte vragen <span>huidige ruimte ${YEAR}: ${room < 0 ? `<b style="color:#ff7a7a">− ${eur(-room)}</b>` : eur(room)} · <a href="/spel/financien?tab=salarissen">details</a></span></h3>
     ${no ? `<p class="muted">${esc(no)}.</p>` : `<form method="post" action="/spel/bestuur/verzoek" class="filterbar" style="margin:0">
-      <label>Bedrag € <input type="number" name="bedrag" step="1000" min="1000" value="${Math.max(5000, Math.round(-Math.min(0, salaryRoom(s, YEAR).room) / 1000) * 1000 + 5000)}" style="width:110px"> per jaar</label>
+      <label>Bedrag € <input type="number" name="bedrag" step="1000" min="1000" value="${Math.max(5000, Math.round(-Math.min(0, room) / 1000) * 1000 + 5000)}" style="width:110px"> per jaar</label>
       <label>Reden <select name="reden">${Object.entries(REASONS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
       <label>Voor renner <select name="renner"><option value="">–</option>${riders.map(r => `<option value="${r.id}">${esc(r.name)} (${r.avg})</option>`).join('')}${(s.db.prepare('SELECT rider_id FROM shortlist').all() as any[]).map(x => s.riders.get(x.rider_id)).filter(Boolean).map(r => `<option value="${r!.id}">${esc(r!.name)} – shortlist</option>`).join('')}</select></label>
       <button>Verzoek indienen</button></form>
-      <p class="muted" style="font-size:12px">Het bestuur kijkt naar zijn vertrouwen, jullie aanzien, de kas en hoe groot het verzoek is. Antwoord binnen 3–7 dagen: ja, ja met voorwaarde, deels of nee. Eén verzoek per twee maanden.</p>`}
-    ${reqs.length ? `<table style="margin-top:8px"><tr><th>Datum</th><th class="num">Gevraagd</th><th>Reden</th><th>Uitkomst</th><th class="num">Toegekend</th></tr>${reqs.map(q => `<tr><td>${nl(q.made)}</td><td class="num">${eur(q.amount)}</td><td>${esc(REASONS[q.reason] ?? q.reason)}</td><td>${q.status === 'wacht' ? '<span class="pill req">wacht op antwoord</span>' : `<span class="pill ${q.status === 'nee' ? 'no' : 'start'}">${esc(q.status)}</span> <span class="muted">${esc(q.answer ?? '')}</span>`}</td><td class="num">${q.granted ? eur(q.granted) : '–'}</td></tr>`).join('')}</table>` : ''}</div>`;
+      <p class="muted" style="font-size:12px">Het bestuur kijkt naar zijn tevredenheid, jullie aanzien, de kas en hoe groot het verzoek is. Antwoord binnen 3–7 dagen: ja, ja met voorwaarde, deels of nee. Eén verzoek per twee maanden.</p>`}
+    ${reqs.length ? `<table style="margin-top:8px"><tr><th>Datum</th><th class="num">Gevraagd</th><th>Reden</th><th>Uitkomst</th><th class="num">Toegekend</th></tr>${reqs.map(q => `<tr><td>${nl(q.made)}</td><td class="num">${eur(q.amount)}</td><td>${esc(REASONS[q.reason] ?? q.reason)}</td><td style="white-space:normal">${q.status === 'wacht' ? '<span class="pill req">wacht op antwoord</span>' : `<span class="pill ${q.status === 'nee' ? 'no' : 'start'}">${esc(q.status)}</span> <span class="muted">${esc(q.answer ?? '')}</span>`}</td><td class="num">${q.granted ? eur(q.granted) : '–'}</td></tr>`).join('')}</table>` : ''}</div>`;
 }
 
 /** Status van de transferperiodes en lopende zaken (op de scoutingpagina) */

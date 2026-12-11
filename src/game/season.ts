@@ -24,6 +24,8 @@ import { nlD } from './scouting.ts';
 import { ensureProspects, marketDaily, canRideFor, transferStop, autoContracts } from './market.ts';
 import { ensureLocalTeams, localCandidates } from './locals.ts';
 import { boardMonthly, boardDaily } from './board.ts';
+import { decideStaffOffers } from './staffcontract.ts';
+import { monthReportDaily } from './monthreport.ts';
 import { autoRoles, getStagePlan, stagePlanToSim } from './manager.ts';
 import { developMonthly, snapshotStart } from './development.ts';
 import { reputation, logReputation } from './reputation.ts';
@@ -574,7 +576,7 @@ export class Season {
       if (d.slice(8) === '01' && d.slice(5, 7) !== '01') { if (this.manual) snapshotStart(this, d); developMonthly(this, d); }
       if (this.manual) {
         if (d.slice(8) === '01') { logReputation(this, d); monthlyFinances(this, d); if (delegationMode(this.db, 'programma') === 'automatisch') autoProgram(this); }
-        expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d); scoutDaily(this, d); decideOffers(this, d); transferDaily(this, d); marketDaily(this, d); autoContracts(this); boardMonthly(this, d); boardDaily(this, d);
+        expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d); scoutDaily(this, d); decideOffers(this, d); transferDaily(this, d); marketDaily(this, d); autoContracts(this); boardMonthly(this, d); boardDaily(this, d); decideStaffOffers(this, d); monthReportDaily(this, d);
       }
       this.daily(d);
       this.date = addDays(d, 1);

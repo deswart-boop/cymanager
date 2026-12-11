@@ -19,7 +19,7 @@ export function page(title: string, body: string, headerMid = '') {
 :root{--bg:#081114;--card:#0f1d22;--line:#1d3138;--txt:#e7eef0;--mut:#8aa1a8;--gold:#f2c14e;--acc:#4fc3f7}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{display:flex;gap:28px;align-items:center;padding:10px 32px;z-index:20;border-bottom:1px solid var(--line);position:sticky;top:0;background:#081114ee;backdrop-filter:blur(6px)}
-header .logo{text-decoration:none;color:var(--txt);display:flex;flex-direction:column;line-height:1.05}header .logo .ver{font-size:11px;color:var(--mut);font-weight:400;letter-spacing:.5px}header b{font-size:20px;letter-spacing:.5px}header b span{color:var(--gold)}header a{color:var(--mut);text-decoration:none}header a:hover{color:var(--txt)}
+header .logo{text-decoration:none;color:var(--txt);display:flex;flex-direction:column;line-height:1.05}header .logo .ver{font-size:11px;color:var(--mut);font-weight:400;letter-spacing:.5px}header b{font-size:20px;letter-spacing:.5px}header b span{color:var(--gold)}header a{color:var(--mut);text-decoration:none}header .hteam{display:flex;flex-direction:column;line-height:1.15;padding:0 18px 0 0;margin-right:4px;border-right:1px solid var(--line)}header .hteam b{font-size:15px;color:var(--txt);letter-spacing:0}header .hteam span{font-size:11px;color:var(--mut)}header a:hover{color:var(--txt)}
 main{max-width:1200px;margin:0 auto;padding:24px 32px}h1{margin:0 0 4px;font-size:26px}h2{font-size:17px;margin:28px 0 10px;color:var(--gold)}
 .sub{color:var(--mut);margin-bottom:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}.big{font-size:34px;font-weight:700;color:var(--gold)}
@@ -39,8 +39,9 @@ tr:hover td{background:#14262c}th.sortable{cursor:pointer;user-select:none}th.so
 <main>${body}</main><div id="hc"></div><script>
 (()=>{const nav=document.querySelector('.tabs[data-tabs]')||[...document.querySelectorAll('.tabs')].find(t=>t.querySelector('a[data-tab]'));if(!nav)return;
  const show=k=>{document.querySelectorAll('section.tab').forEach(x=>x.style.display=x.id==='tab-'+k?'block':'none');nav.querySelectorAll('a[data-tab]').forEach(a=>a.classList.toggle('on',a.dataset.tab===k));};
- const pick=()=>{const h=location.hash.slice(1),q=new URLSearchParams(location.search).get('tab');const k=[h,q,nav.dataset.default].find(x=>x&&document.getElementById('tab-'+x))||nav.querySelector('a[data-tab]').dataset.tab;show(k);};
- addEventListener('hashchange',pick);pick();})();
+ const mem=nav.dataset.remember;let saved=null;try{saved=mem?localStorage.getItem('tab-'+mem):null}catch{}
+ const pick=()=>{const h=location.hash.slice(1),q=new URLSearchParams(location.search).get('tab');const k=[h,q,saved,nav.dataset.default].find(x=>x&&document.getElementById('tab-'+x))||nav.querySelector('a[data-tab]').dataset.tab;show(k);if(mem)try{localStorage.setItem('tab-'+mem,k)}catch{}};
+ addEventListener('hashchange',()=>{saved=null;pick();});pick();})();
 (()=>{const hh=()=>document.documentElement.style.setProperty('--hh',(document.querySelector('header')?.offsetHeight||62)+'px');hh();addEventListener('resize',hh);})();
 (()=>{const T={'Gem':'Gemiddelde rating (0–99)','Vorm':'Vorm vandaag; 100 = normaal, hoger = beter','Verm.':'Vermoeidheid; boven 85% kan een renner niet starten','Dagen':'Koersdagen gereden / streefaantal dit seizoen',
 'Geschikt':'Hoe goed de renner bij dit parcours past (0–99)','Lft':'Leeftijd','Zeges':'Overwinningen dit seizoen','UCI':'UCI-punten dit seizoen','Kwal.':'Kwaliteit van het staflid (1–99)','Klasse':'UCI-klasse: 1.=eendags, 2.=rittenkoers; UWT > Pro > 1 > 2',

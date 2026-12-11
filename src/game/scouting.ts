@@ -207,7 +207,7 @@ function makeOffer(s: Season, id: number, kind: 'vrij' | 'verlenging' | 'koop' |
   const r = s.riders.get(id); const row = riderRow(s, id);
   if (!r || !row) return { ok: false, msg: 'onbekende renner' };
   if (pendingOffer(s, id)) return { ok: false, msg: `${r.name} denkt nog na over je vorige aanbod` };
-  if (boardBlocks(s) && kind !== 'verlenging') return { ok: false, msg: 'het bestuur keurt geen nieuwe contracten goed zolang de salarissen boven het budget liggen en het vertrouwen zo laag is' };
+  if (boardBlocks(s) && kind !== 'verlenging') return { ok: false, msg: 'het bestuur keurt geen nieuwe contracten goed zolang de salarissen boven het budget liggen en het zo ontevreden is' };
   // wat meteen duidelijk is, hoeft geen bedenktijd
   if (kind === 'volgend') {
     const no = nextBlocked(s, id); if (no) return { ok: false, msg: no };

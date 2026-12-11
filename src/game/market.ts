@@ -303,6 +303,7 @@ export function devBoost(s: Season, id: number, date: string) {
 
 // ------------------------------------------------ v0.11.2: de klok stopt bij transferzaken
 import { delegationMode } from './economy.ts';
+import { staffStop } from './staffcontract.ts';
 /** Reden om de klok op dag d te stoppen (bericht voor de speler), of null */
 export function transferStop(s: Season, d: string): string | null {
   const prev = addDays(d, -1);
@@ -311,6 +312,7 @@ export function transferStop(s: Season, d: string): string | null {
   // antwoord op jouw eigen aanbod (altijd)
   const ans = s.db.prepare("SELECT * FROM contract_offers WHERE decide = ? AND status != 'bedenktijd' LIMIT 1").get(prev) as any;
   if (ans) return `melding:${name(ans.rider_id)} heeft gereageerd op je ${ans.kind === 'koop' ? 'overnamebod' : 'aanbod'}: ${ans.status}${ans.answer ? ` – ${String(ans.answer).replace(/[.!]$/, '')}` : ''}.`;
+  const sf = staffStop(s, d); if (sf) return sf;
   const br = s.db.prepare("SELECT * FROM board_requests WHERE answered = ? LIMIT 1").get(prev) as any;
   if (br) return `melding:Het bestuur heeft gereageerd op je verzoek om meer salarisruimte.`;
   if (delegationMode(s.db, 'contracten') === 'automatisch') return null;

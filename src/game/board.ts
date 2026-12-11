@@ -11,6 +11,7 @@ import type { Season } from './season.ts';
 import { balance } from './economy.ts';
 import { reputation } from './reputation.ts';
 import type { Goal } from './manager.ts';
+import { goalProgress } from './manager.ts';
 
 export const YEAR = 2027;
 const contract = (s: Season) => JSON.parse(((s.db.prepare("SELECT value FROM game WHERE key = 'contract'").get() as any)?.value) ?? '{}');
@@ -26,6 +27,7 @@ export function setTrust(s: Season, v: number, why?: string) {
   s.db.prepare("INSERT OR REPLACE INTO game (key, value) VALUES ('board_trust', ?)").run(String(nv));
   if (why && nv !== old) s.db.prepare('INSERT INTO board_log (date, value, why) VALUES (?, ?, ?)').run(s.date, nv, why);
 }
+/** Tevredenheid van het bestuur (in de code nog 'trust') */
 export const TRUST_NAME = (v: number) => v >= 75 ? 'groot' : v >= 50 ? 'redelijk' : v >= 30 ? 'wankel' : v >= 15 ? 'laag' : 'zeer laag';
 /** Blokkeert het bestuur nieuwe contracten? */
 export const boardBlocks = (s: Season) => trust(s) < 15 && salaryRoom(s, YEAR).room < 0;
@@ -76,8 +78,36 @@ export function roomLine(s: Season, salary: number, until: number, riderId?: num
 }
 
 // ------------------------------------------------ maandelijkse reactie van het bestuur
+/** Hoe de doelen ervoor staan ten opzichte van de tijd in het seizoen: +1 op schema, −1 achter */
+export function goalsOnTrack(s: Season): { score: number; text: string } {
+  const k = contract(s); const goals: Goal[] = k.goals ?? [];
+  if (!goals.length) return { score: 0, text: 'geen doelen' };
+  const frac = clamp((Date.parse(s.date) - Date.parse('2027-01-01')) / (365 * 864e5), 0.05, 1);
+  let on = 0, behind = 0;
+  for (const g of goals) {
+    const p = goalProgress(s, g);
+    if (p.done) { on++; continue; }
+    if (g.type === 'ita_rank') { if (p.value <= g.target + 1) on++; else behind++; continue; }
+    if (p.value >= g.target * frac * 0.85) on++; else behind++;
+  }
+  return { score: on > behind ? 1 : behind > on ? -1 : 0, text: `${on} van ${goals.length} doelen op schema` };
+}
+/** De factoren achter de tevredenheid, voor het bestuursscherm */
+export function satisfactionFactors(s: Season) {
+  const r = salaryRoom(s, YEAR); const g = goalsOnTrack(s); const cash = balance(s.db);
+  const conds = conditions(s).map(c => ({ c, p: goalProgress(s, c.goal) }));
+  return [
+    { label: 'Doelen', good: g.score >= 0, text: g.text },
+    { label: 'Salarissen', good: r.room >= 0, text: r.room >= 0 ? `binnen het rennersbudget (nog ${eur(r.room)} ruimte)` : `${eur(-r.room)} boven het rennersbudget` },
+    { label: 'Kas', good: cash >= 0, text: cash >= 0 ? `${eur(cash)} in kas` : `staat ${eur(-cash)} rood` },
+    ...(conds.length ? [{ label: 'Voorwaarden', good: conds.every(x => x.p.done), text: conds.map(x => `${x.c.goal.label.replace('Voorwaarde extra salarisruimte: ', '')} (${x.p.text})`).join('; ') }] : []),
+  ];
+}
 export function boardMonthly(s: Season, d: string) {
   if (d.slice(8) !== '01' || d.slice(5, 7) === '01') return;
+  const g = goalsOnTrack(s);
+  if (g.score) setTrust(s, trust(s) + g.score, g.score > 0 ? `doelen op schema (${g.text})` : `doelen lopen achter (${g.text})`);
+  if (balance(s.db) < 0) setTrust(s, trust(s) - 1, 'de kas staat rood');
   const r = salaryRoom(s, YEAR);
   if (r.room < 0) {
     const pct = -r.room / Math.max(1, r.budget);
@@ -85,8 +115,8 @@ export function boardMonthly(s: Season, d: string) {
     setTrust(s, trust(s) - drop, `salarissen ${Math.round(pct * 100)}% boven het rennersbudget`);
     const t = trust(s);
     s.message('bestuur', t < 15 ? 'Het bestuur grijpt in' : 'Het bestuur maakt zich zorgen over de salarissen',
-      t < 15 ? `De salarissen liggen ${eur(-r.room)} boven het rennersbudget en het vertrouwen is zeer laag. Tot de salarissen weer binnen het budget vallen, keurt het bestuur geen nieuwe contracten meer goed.`
-        : `De salarissen liggen ${eur(-r.room)} boven het rennersbudget. Het verschil gaat uit de kas. Vertrouwen van het bestuur: ${t} (${TRUST_NAME(t)}). Vraag om meer ruimte of breng de salarissen omlaag.`, 'bestuur');
+      t < 15 ? `De salarissen liggen ${eur(-r.room)} boven het rennersbudget en de tevredenheid van het bestuur is zeer laag. Tot de salarissen weer binnen het budget vallen, keurt het bestuur geen nieuwe contracten meer goed.`
+        : `De salarissen liggen ${eur(-r.room)} boven het rennersbudget. Het verschil gaat uit de kas. Tevredenheid van het bestuur: ${t} (${TRUST_NAME(t)}). Vraag om meer ruimte of breng de salarissen omlaag.`, 'bestuur');
   } else if (trust(s) < 70) setTrust(s, trust(s) + 1, 'salarissen binnen het budget');
 }
 
@@ -125,9 +155,9 @@ export function boardDaily(s: Season, d: string) {
       status = 'voorwaarde'; granted = q.amount;
       const wins = (s.db.prepare(`SELECT count(*) n FROM results x JOIN startlist sl ON sl.race_id = x.race_id AND sl.rider_id = x.rider_id WHERE sl.team_id = ? AND x.rank = 1`).get(s.focus) as any).n;
       cond = { type: 'wins', target: wins + clamp(Math.round(frac * 20), 1, 4), label: `Voorwaarde extra salarisruimte: minimaal ${wins + clamp(Math.round(frac * 20), 1, 4)} zeges dit seizoen` };
-      text = `Het bestuur gaat akkoord (${eur(granted)} erbij, ook voor 2028), op voorwaarde dat jullie dit seizoen minimaal ${cond.target} zeges halen. Lukt dat niet, dan daalt het vertrouwen flink.`;
+      text = `Het bestuur gaat akkoord (${eur(granted)} erbij, ook voor 2028), op voorwaarde dat jullie dit seizoen minimaal ${cond.target} zeges halen. Lukt dat niet, dan daalt de tevredenheid flink.`;
     } else if (score >= 0.25) { status = 'deels'; granted = Math.round(q.amount * 0.5 / 1000) * 1000; text = `Het bestuur geeft de helft: ${eur(granted)} extra rennersbudget, ook voor 2028.`; }
-    else { status = 'nee'; text = trust(s) < 40 ? 'Het bestuur weigert: eerst moet het vertrouwen terugkomen.' : frac > 0.3 ? 'Het bestuur weigert: dit is te veel in één keer.' : cash < 0 ? 'Het bestuur weigert: de kas staat er niet goed voor.' : 'Het bestuur weigert: het ziet er nu geen reden voor.'; }
+    else { status = 'nee'; text = trust(s) < 40 ? 'Het bestuur weigert: het is daarvoor nu niet tevreden genoeg.' : frac > 0.3 ? 'Het bestuur weigert: dit is te veel in één keer.' : cash < 0 ? 'Het bestuur weigert: de kas staat er niet goed voor.' : 'Het bestuur weigert: het ziet er nu geen reden voor.'; }
     s.db.prepare('UPDATE board_requests SET status = ?, granted = ?, cond = ?, answer = ?, answered = ? WHERE id = ?').run(status, granted, cond ? JSON.stringify(cond) : null, text, d, q.id);
     if (granted) { const ins = s.db.prepare('INSERT INTO budget_adj (year, amount, source) VALUES (?, ?, ?)'); ins.run(YEAR, granted, `verzoek ${q.id}`); ins.run(YEAR + 1, granted, `verzoek ${q.id}`); }
     s.message('bestuur', `Bestuur: verzoek om meer salarisruimte – ${status === 'ja' ? 'akkoord' : status === 'voorwaarde' ? 'akkoord met voorwaarde' : status === 'deels' ? 'deels toegekend' : 'geweigerd'}`, text, `verzoek:${q.id}`);

@@ -3,6 +3,23 @@
  */
 import type { Hono } from 'hono';
 import { roomCard } from './market-ui.ts';
+import { salaryRoom } from '../game/board.ts';
+import { staffAsk, staffPending, staffNext, staffLeaving, offerStaffExtension } from '../game/staffcontract.ts';
+/** T/m-kolom van een staflid: jaar links, daarachter de stand of "verlengen" */
+function staffContractCell(s: Season, x: any) {
+  const until = x.until ?? 2027;
+  const yr = until <= 2027 ? `<span class="pill req">${until}</span>` : `<span>${until}</span>`;
+  const nx = staffNext(s, x.id), p = staffPending(s, x.id);
+  if (nx) return `${yr} <span class="ok" style="font-size:12px">→ ${nx.until} verlengd</span>`;
+  if (staffLeaving(s, x.id)) return `${yr} <span class="pill bad">↗ vertrekt</span>`;
+  if (p) return `${yr} <span class="pill req" title="Antwoord uiterlijk ${p.decide}">⏳ bedenktijd</span>`;
+  if (until > 2027) return yr;
+  const last = s.db.prepare("SELECT * FROM staff_offers WHERE staff_id = ? ORDER BY id DESC LIMIT 1").get(x.id) as any;
+  const ask = staffAsk(s, x.id, 2028);
+  return `${yr} <details style="display:inline-block"><summary style="cursor:pointer;color:var(--acc);font-size:12px;display:inline">verlengen</summary>
+    <form method="post" action="/spel/staf/verlengen/${x.id}" style="display:flex;gap:6px;align-items:center;margin-top:6px"><select name="tm"><option>2028</option><option>2029</option></select>
+    <input type="number" name="salaris" step="500" min="1000" value="${last?.status === 'tegenbod' ? ask : ask}" style="width:90px"><button>Aanbieden</button></form>${last?.status === 'tegenbod' ? `<div class="muted" style="font-size:11px">${esc(last.answer)}</div>` : ''}</details>`;
+}
 import { esc, flag, eur } from './ui.ts';
 import type { Season } from '../game/season.ts';
 import {
@@ -13,7 +30,7 @@ import { addDays } from '../import/util.ts';
 
 interface Ctx { getSeason: () => Season | null; gpage: (t: string, s: Season, b: string, f?: string) => string; nlDate: (d: string) => string }
 
-const CAT_NL: Record<string, string> = {
+export const CAT_NL: Record<string, string> = {
   sponsors: 'Sponsors', startgeld: 'Startgeld', prijzengeld: 'Prijzengeld', bonus: 'Sponsorbonussen', salarissen: 'Salarissen renners', staf: 'Staf',
   reizen: 'Reizen en hotels', inschrijving: 'Inschrijfgeld', materiaal: 'Materiaal', voertuigen: 'Voertuigen', verzekering: 'Verzekering', licentie: 'Licentie',
   training: 'Trainingskampen', ontslag: 'Ontslagvergoedingen', afkoop: 'Afkoop sponsorcontracten', transfer: 'Transfers (afkoopsommen)', zaakwaarnemer: 'Zaakwaarnemers', opleiding: 'Opleidingsvergoedingen', stagiaire: 'Stagiaires',
@@ -36,24 +53,57 @@ export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
     const k = contract(s); const b = k.breakdown ?? {};
     const bal = balance(s.db);
     const cats = s.db.prepare('SELECT category, sum(amount) a FROM finance GROUP BY category ORDER BY a DESC').all() as any[];
+    const catSum = new Map(cats.map(x => [x.category, x.a as number]));
     const inc = cats.filter(x => x.a > 0), exp = cats.filter(x => x.a < 0);
     const months = s.db.prepare(`SELECT substr(date, 1, 7) m, sum(CASE WHEN amount > 0 THEN amount ELSE 0 END) i, sum(CASE WHEN amount < 0 THEN amount ELSE 0 END) u FROM finance GROUP BY m ORDER BY m`).all() as any[];
     let run = 0;
     const max = Math.max(1, ...months.map(m => Math.max(m.i, -m.u)));
-    const ledger = s.db.prepare('SELECT * FROM finance ORDER BY date DESC, id DESC LIMIT 80').all() as any[];
-    const planned: [string, number][] = [['Salarissen renners', b.riders], ['Staf', b.staff], ['Reizen en hotels', b.travel], ['Materiaal', b.material], ['Voertuigen', b.vehicles], ['Licentie', b.licence], ['Verzekering', b.insurance]];
-    return c.html(gpage('Financiën', s, `<h1>Financiën</h1><div class="sub">Begroting 2027: ${eur(k.budget)} · bijgewerkt t/m ${nlDate(s.date)}</div>
-    <div class="dash">
-      <div class="card c4"><h3>Kas</h3><div class="huge" style="color:${bal < 0 ? '#ff7a7a' : 'var(--gold)'}">${eur(bal)}</div><p class="muted">${bal < 0 ? 'De kas staat rood. Het bestuur kijkt mee.' : 'Sponsorgeld komt maandelijks binnen; salarissen en vaste lasten gaan er maandelijks af, reiskosten en prijzengeld per koers.'}</p></div>
+    const room = salaryRoom(s, 2027);
+    // ---- begroting tegenover werkelijk
+    const frac = Math.min(1, Math.max(0.02, (Date.parse(s.date) - Date.parse('2027-01-01')) / (365 * 864e5)));
+    const plan: [string, number, string[]][] = [['Salarissen renners', b.riders, ['salarissen']], ['Staf', b.staff, ['staf', 'ontslag']], ['Reizen, hotels, inschrijvingen', b.travel, ['reizen', 'inschrijving', 'hotels']],
+      ['Materiaal', b.material, ['materiaal']], ['Voertuigen', b.vehicles, ['voertuigen']], ['Licentie', b.licence, ['licentie']], ['Verzekering', b.insurance, ['verzekering']]];
+    const begroting = `<div class="dash"><div class="card c12"><h3>Begroting van het bestuur tegenover werkelijk <span>${Math.round(frac * 100)}% van het seizoen voorbij</span></h3>
+      <table><tr><th>Post</th><th class="num">Begroot (jaar)</th><th class="num">Tot nu toe</th><th style="width:34%">Verbruikt</th><th class="num">Over</th></tr>
+      ${plan.map(([l, v, keys]) => { const used = -keys.reduce((a, key) => a + Math.min(0, catSum.get(key) ?? 0), 0); const pct = v ? used / v : 0;
+        return `<tr><td>${l}</td><td class="num">${eur(v ?? 0)}</td><td class="num">${eur(used)}</td><td><div class="bar"><i class="${pct <= frac + 0.05 ? 'ok' : ''}" style="width:${Math.min(100, pct * 100)}%;${pct > frac + 0.1 ? 'background:#ff7a7a' : ''}"></i></div><span class="muted" style="font-size:11px">${Math.round(pct * 100)}%</span></td><td class="num">${eur((v ?? 0) - used)}</td></tr>`; }).join('')}
+      <tr><td><b>Totaal</b></td><td class="num"><b>${eur(b.total ?? k.budget)}</b></td><td colspan="3"></td></tr></table>
+      <p class="muted" style="font-size:12px">Groen: op of onder schema voor dit moment van het seizoen; rood: duidelijk erboven. Eenmalige posten (afkoopsommen, zaakwaarnemers, stagiaires, trainingskampen) vallen buiten de begroting en gaan direct uit de kas.</p></div></div>`;
+    // ---- salarissen
+    const riders = s.teams.get(s.focus!)!.riders.map(id => ({ r: s.riders.get(id)!, row: s.db.prepare('SELECT salary, contract_until FROM riders WHERE id = ?').get(id) as any })).sort((a, b) => b.row.salary - a.row.salary);
+    const staff = s.db.prepare('SELECT * FROM staff WHERE team_id = ? ORDER BY salary DESC').all(s.focus) as any[];
+    const incoming = s.db.prepare('SELECT * FROM incoming').all() as any[];
+    const nxt = (id: number) => s.db.prepare('SELECT salary, until FROM contract_next WHERE rider_id = ?').get(id) as any;
+    const leaving = (id: number) => !!s.db.prepare('SELECT 1 FROM leaving WHERE rider_id = ?').get(id);
+    const salarissen = `<div class="dash">${roomCard(s, 'c12')}
+      <div class="card c7"><h3>Renners <span>${eur(riders.reduce((a, x) => a + x.row.salary, 0))} per jaar</span></h3><table><tr><th>Renner</th><th>T/m</th><th class="num">2027</th><th class="num">2028</th></tr>
+      ${riders.map(({ r, row }) => { const n = nxt(r.id); const s28 = leaving(r.id) ? '<span class="pill bad">vertrekt</span>' : n ? eur(n.salary) : row.contract_until >= 2028 ? eur(row.salary) : '<span class="muted">–</span>';
+        return `<tr><td>${flag(r.nation)} <a href="/spel/renner/${r.id}?tab=contract">${esc(r.name)}</a></td><td>${n ? `${row.contract_until} → ${n.until}` : row.contract_until}</td><td class="num">${eur(row.salary)}</td><td class="num">${s28}</td></tr>`; }).join('')}
+      ${incoming.map(x => { const r = s.riders.get(x.rider_id); return r ? `<tr><td>${flag(r.nation)} <a href="/spel/renner/${r.id}">${esc(r.name)}</a> <span class="pill start">komt in 2028</span></td><td>${x.until}</td><td class="num muted">–</td><td class="num">${eur(x.salary)}</td></tr>` : ''; }).join('')}</table></div>
+      <div class="card c5"><h3>Staf <span>${eur(staff.reduce((a, x) => a + x.salary, 0))} per jaar</span></h3><table><tr><th>Naam</th><th>T/m</th><th class="num">Salaris</th></tr>
+      ${staff.map(x => `<tr><td>${esc(x.name)} <span class="muted">${esc(x.role)}</span></td><td>${x.until}</td><td class="num">${eur(x.salary)}</td></tr>`).join('')}</table>
+      <p class="muted" style="font-size:12px">Stafsalarissen vallen onder de post Staf van de begroting, niet onder het rennersbudget.</p></div></div>`;
+    // ---- grootboek met filter
+    const fpost = c.req.query('post') ?? ''; const fmaand = c.req.query('maand') ?? '';
+    const ledger = s.db.prepare(`SELECT * FROM finance WHERE (? = '' OR category = ?) AND (? = '' OR substr(date, 1, 7) = ?) ORDER BY date DESC, id DESC LIMIT 500`).all(fpost, fpost, fmaand, fmaand) as any[];
+    const lsum = ledger.reduce((a, l) => a + l.amount, 0);
+    const grootboek = `<form method="get" action="/spel/financien" class="filterbar"><input type="hidden" name="tab" value="grootboek">
+      <label>Post <select name="post" onchange="this.form.submit()"><option value="">alle</option>${cats.map(x => `<option value="${esc(x.category)}"${x.category === fpost ? ' selected' : ''}>${CAT_NL[x.category] ?? x.category}</option>`).join('')}</select></label>
+      <label>Maand <select name="maand" onchange="this.form.submit()"><option value="">alle</option>${months.map(m => `<option${m.m === fmaand ? ' selected' : ''}>${m.m}</option>`).join('')}</select></label>
+      <span class="muted">${ledger.length} boekingen · saldo ${eur(lsum)}</span></form>
+      <table><tr><th>Datum</th><th>Post</th><th>Omschrijving</th><th class="num">Bedrag</th></tr>${ledger.map(l => `<tr><td>${nlDate(l.date)}</td><td>${CAT_NL[l.category] ?? l.category}</td><td style="white-space:normal">${l.race_id ? `<a href="/spel/koers/${esc(l.race_id)}">${esc(l.description ?? '')}</a>` : esc(l.description ?? '')}</td><td class="num ${l.amount > 0 ? 'ok' : ''}">${eur(l.amount)}</td></tr>`).join('')}</table>`;
+    // ---- overzicht
+    const warn = [bal < 0 ? `De kas staat ${eur(-bal)} rood.` : '', room.room < 0 ? `De salarissen liggen ${eur(-room.room)} boven het rennersbudget.` : ''].filter(Boolean);
+    const overzicht = `${warn.length ? `<div class="act"><span class="t">⚠️ ${warn.join(' ')} Het bestuur kijkt mee.</span></div>` : ''}<div class="dash">
+      <div class="card c4"><h3>Kas</h3><div class="huge" style="color:${bal < 0 ? '#ff7a7a' : 'var(--gold)'}">${eur(bal)}</div><p class="muted">Sponsorgeld komt maandelijks binnen; salarissen en vaste lasten gaan er maandelijks af, reiskosten per koers.</p></div>
       <div class="card c4"><h3>Inkomsten</h3><table>${inc.map(x => `<tr><td>${CAT_NL[x.category] ?? x.category}</td><td class="num ok">${eur(x.a)}</td></tr>`).join('') || '<tr><td class="muted">Nog niets</td></tr>'}</table></div>
       <div class="card c4"><h3>Uitgaven</h3><table>${exp.reverse().map(x => `<tr><td>${CAT_NL[x.category] ?? x.category}</td><td class="num">${eur(-x.a)}</td></tr>`).join('') || '<tr><td class="muted">Nog niets</td></tr>'}</table></div>
-      <div class="card c7"><h3>Per maand</h3><table><tr><th>Maand</th><th>Inkomsten</th><th></th><th>Uitgaven</th><th class="num">Kas</th></tr>${months.map(m => { run += m.i + m.u;
-        return `<tr><td>${m.m}</td><td class="num ok">${eur(m.i)}</td><td style="width:40%"><div class="bar"><i class="ok" style="width:${100 * m.i / max}%"></i></div><div class="bar"><i style="width:${-100 * m.u / max}%;background:#ff7a7a"></i></div></td><td class="num">${eur(-m.u)}</td><td class="num">${eur(run)}</td></tr>`; }).join('')}</table></div>
-      ${roomCard(s, 'c12')}
-      <div class="card c5"><h3>Begroting van het bestuur</h3><table>${planned.map(([l, v]) => `<tr><td>${l}</td><td class="num">${eur(v ?? 0)}</td></tr>`).join('')}<tr><td><b>Totaal</b></td><td class="num"><b>${eur(b.total ?? k.budget)}</b></td></tr></table>
-        <p class="muted" style="font-size:12px">Prijzengeld volgens de UCI-schaal 2026 (bv. winnaar van een 1.2-koers € 2.425, van een rit in een 2.2 € 1.205). Bij rittenkoersen vanaf .1 betaalt de organisator de hotels.</p></div>
-      <div class="card c12"><h3>Grootboek (laatste 80)</h3><table><tr><th>Datum</th><th>Post</th><th>Omschrijving</th><th class="num">Bedrag</th></tr>${ledger.map(l => `<tr><td>${nlDate(l.date)}</td><td>${CAT_NL[l.category] ?? l.category}</td><td>${l.race_id ? `<a href="/spel/koers/${esc(l.race_id)}">${esc(l.description)}</a>` : esc(l.description)}</td><td class="num ${l.amount > 0 ? 'ok' : ''}">${eur(l.amount)}</td></tr>`).join('')}</table></div>
-    </div>`));
+      <div class="card c12"><h3>Per maand</h3><table><tr><th>Maand</th><th class="num">Inkomsten</th><th></th><th class="num">Uitgaven</th><th class="num">Kas</th></tr>${months.map(m => { run += m.i + m.u;
+        return `<tr><td>${m.m}</td><td class="num ok">${eur(m.i)}</td><td style="width:40%"><div class="bar"><i class="ok" style="width:${100 * m.i / max}%"></i></div><div class="bar"><i style="width:${-100 * m.u / max}%;background:#ff7a7a"></i></div></td><td class="num">${eur(-m.u)}</td><td class="num ${run < 0 ? 'warn' : ''}">${eur(run)}</td></tr>`; }).join('')}</table>
+        <p class="muted" style="font-size:12px">Prijzengeld volgens de UCI-schaal 2026 (bv. winnaar van een 1.2-koers € 2.425, van een rit in een 2.2 € 1.205). Bij rittenkoersen vanaf .1 betaalt de organisator de hotels.</p></div></div>`;
+    return c.html(gpage('Financiën', s, `<h1>Financiën</h1><div class="sub">Begroting 2027: ${eur(k.budget)} · kas ${eur(bal)} · bijgewerkt t/m ${nlDate(s.date)}</div>
+    <div class="tabs" data-default="overzicht"><a href="#overzicht" data-tab="overzicht">Overzicht</a><a href="#begroting" data-tab="begroting">Begroting</a><a href="#salarissen" data-tab="salarissen">Salarissen</a><a href="#grootboek" data-tab="grootboek">Grootboek</a></div>
+    <section class="tab" id="tab-overzicht">${overzicht}</section><section class="tab" id="tab-begroting">${begroting}</section><section class="tab" id="tab-salarissen">${salarissen}</section><section class="tab" id="tab-grootboek">${grootboek}</section>`));
   });
 
   // ------------------------------------------------ sponsors
@@ -108,8 +158,8 @@ export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
     return c.html(gpage('Staf', s, `<h1>Staf</h1><div class="sub">${own.length} stafleden · salarissen ${eur(staffPay)} per jaar · aanzien van de ploeg: ${['bescheiden', 'groeiend', 'gevestigd'][rep]}</div>
     <div class="tabs"><a href="/spel/staf" class="${tab === 'mijn' ? 'on' : ''}">Mijn staf</a><a href="/spel/staf?tab=zoeken" class="${tab === 'zoeken' ? 'on' : ''}">Staf zoeken</a></div>
     <div class="dash">
-      ${tab === 'mijn' ? `<div class="card c12"><h3>Jouw staf</h3><table><tr><th>Naam</th><th>Rol</th><th class="num">Kwal.</th><th>Specialisatie</th><th class="num">Salaris</th><th>T/m</th><th></th></tr>
-        ${own.map(x => `<tr><td>${flag(x.nation)} ${esc(x.name)} <span class="muted">${x.age}</span></td><td>${ROLE_NL[x.role as Role]}${x.parttime ? ' <span class="pill no" title="Parttime: bij ongeveer de helft van de koersen aanwezig, buiten koersen ±60% van het effect">parttime</span>' : ''}</td>${qcell(x.quality)}<td class="muted">${esc(x.spec)}</td><td class="num">${eur(x.salary)}</td><td>${x.until}</td>
+      ${tab === 'mijn' ? `<div class="card c12"><h3>Jouw staf</h3><table><tr><th>Naam</th><th>T/m</th><th class="num">Salaris</th><th>Rol</th><th class="num">Kwal.</th><th>Specialisatie</th><th></th></tr>
+        ${own.map(x => `<tr><td>${flag(x.nation)} ${esc(x.name)} <span class="muted">${x.age}</span></td><td style="white-space:nowrap" data-v="${x.until}">${staffContractCell(s, x)}</td><td class="num">${eur(x.salary)}</td><td>${ROLE_NL[x.role as Role]}${x.parttime ? ' <span class="pill no" title="Parttime: bij ongeveer de helft van de koersen aanwezig, buiten koersen ±60% van het effect">parttime</span>' : ''}</td>${qcell(x.quality)}<td class="muted">${esc(x.spec)}</td>
           <td><form method="post" action="/spel/staf/ontslaan/${x.id}" onsubmit="return confirm('${esc(x.name)} ontslaan? Dit kost 3 maanden salaris.')"><button title="Ontslaan" style="background:transparent;border:1px solid #ff7a7a;color:#ff7a7a;padding:2px 8px">✕</button></form></td></tr>`).join('')}</table>
         <h3 style="margin-top:16px">Wat doen ze?</h3><table>${roles.map(r => { const q = staffQ(s, r); return `<tr><td>${ROLE_NL[r]}</td><td class="muted" style="white-space:normal;font-size:12px">${ROLE_EFFECT[r]}</td><td>${q ? `<span class="ok">✓ ${q}</span>` : '<span class="warn">ontbreekt</span>'}</td></tr>`; }).join('')}</table>
         <p class="muted" style="font-size:12px">Scout: ratings van renners van andere ploegen zie je nu met een marge van ±${scoutWidth(staffQ(s, 'scout'))}.</p></div>
@@ -130,6 +180,7 @@ export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
     </div>`, c.req.query('m') ?? ''));
   });
   app.post('/spel/staf/aannemen/:id', async c => { const s = need(c); if (!s) return c.redirect('/spel'); const f = await c.req.parseBody(); const err = hireStaff(s, +c.req.param('id'), f.pt === '1'); return c.redirect((err ? '/spel/staf?tab=zoeken&m=' : '/spel/staf?m=') + encodeURIComponent(err ? `Niet gelukt: ${err}` : 'Aangenomen.')); });
+  app.post('/spel/staf/verlengen/:id', async c => { const s = need(c); if (!s) return c.redirect('/spel'); const f = await c.req.parseBody(); const err = offerStaffExtension(s, +c.req.param('id'), Math.round(+f.salaris || 0), +f.tm || 2028); return c.redirect('/spel/staf?m=' + encodeURIComponent(err ? `Niet gelukt: ${err}` : 'Aanbod gedaan. Het antwoord volgt binnen 2–5 dagen.')); });
   app.post('/spel/staf/ontslaan/:id', c => { const s = need(c); if (!s) return c.redirect('/spel'); const err = fireStaff(s, +c.req.param('id')); return c.redirect('/spel/staf?m=' + encodeURIComponent(err ? `Niet gelukt: ${err}` : 'Ontslagen.')); });
   app.post('/spel/delegeren', async c => {
     const s = need(c); if (!s) return c.redirect('/spel');

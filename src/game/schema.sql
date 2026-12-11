@@ -254,3 +254,9 @@ CREATE TABLE IF NOT EXISTS budget_adj (id INTEGER PRIMARY KEY, year INTEGER, amo
 CREATE TABLE IF NOT EXISTS board_log (id INTEGER PRIMARY KEY, date TEXT, value INTEGER, why TEXT);
 CREATE TABLE IF NOT EXISTS incoming (rider_id INTEGER PRIMARY KEY, from_team TEXT, salary INTEGER, until INTEGER, fee INTEGER, signed TEXT);   -- aanwinsten per 1 januari 2028
 CREATE TABLE IF NOT EXISTS scout_reports (id INTEGER PRIMARY KEY, rider_id INTEGER, date TEXT, staff_id INTEGER, potential INTEGER, text TEXT, data TEXT);
+
+-- v0.11.3: stafcontracten verlengen, maandrapporten
+CREATE TABLE IF NOT EXISTS staff_offers (id INTEGER PRIMARY KEY, staff_id INTEGER, salary INTEGER, until INTEGER, made TEXT, decide TEXT, status TEXT DEFAULT 'bedenktijd', answer TEXT);
+CREATE TABLE IF NOT EXISTS staff_next (staff_id INTEGER PRIMARY KEY, salary INTEGER, until INTEGER);
+CREATE TABLE IF NOT EXISTS staff_leaving (staff_id INTEGER PRIMARY KEY, date TEXT);
+CREATE TABLE IF NOT EXISTS monthly_reports (month TEXT PRIMARY KEY, date TEXT, data TEXT);
