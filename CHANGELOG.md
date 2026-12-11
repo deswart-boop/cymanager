@@ -1,5 +1,13 @@
 # Wat is nieuw
 
+## 0.12.0
+- **Eigen ploeg oprichten** (nieuw spel): kies naam, regio in Italië en kleur. Je start op 1 januari 2027 met 4 jonge renners uit je regio en kiest een startpakket (hoofdsponsor, budget en doelen: veilig, midden of ambitieus). Vóór 31 januari moet je minimaal 8 renners hebben (vrije renners op de transfermarkt, ook uit je regio); tot dan kun je je nergens aanmelden. Lukt het niet, dan vult het bestuur aan (kost tevredenheid). Nieuwe ploeg = weinig aanzien
+- **Training** in het menu links: tabbladen Overzicht (vorm, vermoeidheid, koersdagen, blok, volgend doel, aandachtspunten), Plan (trainingsblokken per renner of groep: rust, basis, intensief, hoogtestage, specifiek, taper; 10-wekenschema en vormcurve; "plan naar doel" zet de blokken voor een doelkoers), Focus (per renner of in één keer), Trainingskampen (verhuisd van Staf) en Ontwikkeling. Trainingsplan is te delegeren aan de trainer
+- **Tactiekpagina vernieuwd**: één formulier met tabbladen 1. Selectie · 2. Plan (doel van de ploeg en ploegtactiek) · 3. Rollen · 4. Etappes (per etappe tactiek, doel en uitzondering), met één knop "Alles opslaan"
+- **Afstappen**: in eendagskoersen mogen knechten, lead-outs en vluchters afstappen als hun werk gedaan is (geen uitslag, ongeveer de helft minder vermoeid). In etappekoersen kies je per renner "verlaat de koers na etappe X"
+- **Nieuwe sponsorplekken**: 4 shirtplekken (borst/kraag, mouwen, rug, broek), bidons, auto's (dekken een deel van de voertuigkosten) en bus/camper (afhankelijk van je aanzien; beter herstel: camper 3%, kleine teambus 6%, teambus 10% minder vermoeidheid). De sponsortabel is ingedeeld in Naam en shirt, Materiaal en Voertuigen
+- Opgelost: een nieuw spel kon mislukken ("database malformed") als er nog oude tijdelijke databasebestanden stonden
+
 ## 0.11.3
 - Maandelijks statusrapport (op de 1e van elke maand in het Postvak): highlights, lowlights, financiën, bestuur, scouting, renners met aandachtspunten, training en ontwikkeling, komende maand
 - Ploegnaam en klasse in de bovenbalk, tussen het logo en de datum

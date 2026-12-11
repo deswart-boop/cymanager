@@ -18,6 +18,7 @@ export const INVITE_LEAD = 35;   // uitnodiging komt 35 dagen vooraf
 export const DEADLINE_LEAD = 22; // reageren uiterlijk 22 dagen vooraf (een dag voor de deelnemers vastliggen)
 export const SELECT_LEAD = 2;    // spelklok stopt 2 dagen voor een koers zonder selectie
 
+import { registrationBlock } from './founding.ts';
 export interface Goal { type: 'wins' | 'ita_rank' | 'pro_races' | 'breaks'; target: number; label: string }
 
 // ------------------------------------------------------------------ aanbiedingen
@@ -157,6 +158,7 @@ export function respondInvitation(s: Season, raceId: string, accept: boolean) {
 export function apply(s: Season, raceId: string) {
   const spec = s.specById.get(raceId); if (!spec) return 'onbekende koers';
   if (!eligibleFor(s, spec)) return 'jouw ploeg mag hier niet starten';
+  const reg = registrationBlock(s); if (reg) return reg;
   if (spec.race.start_date <= addDays(s.date, DEADLINE_LEAD - 1)) return 'te laat: de deelnemers liggen (bijna) vast';
   if (!freeForTeam(s, spec)) return 'je ploeg rijdt dan al een andere koers (of er is te weinig tijd om te reizen)';
   const ex = s.db.prepare('SELECT status FROM player_requests WHERE race_id = ?').get(raceId) as any;

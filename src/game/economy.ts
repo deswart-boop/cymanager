@@ -9,8 +9,18 @@ import type { RaceSpec } from './fit.ts';
 import { NAMES, continentOf, fieldSize, countryDistance } from './world.ts';
 
 // ================================================================ merken
-export type Slot = 'hoofd' | 'co' | 'fiets' | 'onderdelen' | 'banden' | 'kleding' | 'helm' | 'voeding';
-export const SLOT_NL: Record<Slot, string> = { hoofd: 'Hoofdsponsor', co: 'Co-sponsor', fiets: 'Fiets', onderdelen: 'Groepset & wielen', banden: 'Banden', kleding: 'Kleding', helm: 'Helmen', voeding: 'Voeding' };
+export type Slot = 'hoofd' | 'co' | 'fiets' | 'onderdelen' | 'banden' | 'kleding' | 'helm' | 'voeding' | 'bidon' | 'auto' | 'bus' | 'shirt_borst' | 'shirt_mouw' | 'shirt_rug' | 'shirt_broek';
+export const SLOT_NL: Record<Slot, string> = { hoofd: 'Hoofdsponsor', co: 'Co-sponsor', fiets: 'Fiets', onderdelen: 'Groepset & wielen', banden: 'Banden', kleding: 'Kleding', helm: 'Helmen', voeding: 'Voeding',
+  bidon: 'Bidons', auto: "Auto's", bus: 'Bus / camper', shirt_borst: 'Shirt – borst/kraag', shirt_mouw: 'Shirt – mouwen', shirt_rug: 'Shirt – rug', shirt_broek: 'Shirt – broek' };
+/** v0.12: shirtplekken (alleen geld; de UCI schrijft geen aantal voor, alleen dat de hoofdpartner bovenaan het meest opvalt) */
+export const SHIRT_SLOTS: Slot[] = ['shirt_borst', 'shirt_mouw', 'shirt_rug', 'shirt_broek'];
+const SHIRT_BASE: Record<string, number> = { shirt_borst: 12000, shirt_mouw: 6000, shirt_rug: 8000, shirt_broek: 5000 };
+/** Bus/camper naar kwaliteit: 1–2 camper, 3 kleine teambus, 4–5 echte teambus */
+export const BUS_KIND = (q: number) => q >= 4 ? 'teambus' : q >= 3 ? 'kleine teambus' : 'camper';
+/** Herstelfactor van de bus (lager = minder vermoeidheid na koersen) */
+export const busFactor = (q: number | undefined) => !q ? 1 : q >= 4 ? 0.9 : q >= 3 ? 0.94 : 0.97;
+/** Deel van de voertuigkosten dat de autosponsor dekt */
+export const autoCover = (q: number | undefined) => !q ? 0 : clamp(0.3 + q * 0.14, 0, 1);
 export const MATERIAL_SLOTS: Slot[] = ['fiets', 'onderdelen', 'banden', 'kleding', 'helm', 'voeding'];
 
 /** Echte materiaalmerken met kwaliteit (1..5) */
@@ -21,9 +31,12 @@ export const BRANDS: Record<string, [string, number][]> = {
   kleding: [['Castelli', 5], ['Q36.5', 4], ['Sportful', 4], ['Santini', 4], ['Bioracer', 4], ['Alé', 3], ['Nalini', 3], ['Kalas', 2]],
   helm: [['Kask', 5], ['MET', 4], ['Giro', 4], ['Abus', 4], ['Lazer', 4], ['Rudy Project', 3], ['Limar', 3], ['Ekoi', 3], ['Briko', 2]],
   voeding: [['Enervit', 4], ['Etixx', 4], ['Named Sport', 3], ['Ethic Sport', 3], ['+Watt', 2], ['Ultimate Italia', 2]],
+  bidon: [['Elite', 4], ['Tacx', 4], ['CamelBak', 3], ['Zefal', 3], ['Polisport', 2]],
+  auto: [['Škoda', 5], ['Toyota', 4], ['Ford', 4], ['Renault', 3], ['Volkswagen', 4], ['Fiat', 3], ['Kia', 3]],
+  bus: [['Mercedes-Benz Tourismo', 5], ['Setra', 5], ['MAN', 4], ['VDL', 4], ['Iveco Daily', 3], ['Mercedes-Benz Sprinter', 3], ['Laika', 2], ['Adria', 2], ['Knaus', 1]],
 };
 /** Jaarlijkse materiaalbehoefte van een Continental-ploeg per slot (als je het zelf moet kopen) */
-export const MATERIAL_NEED: Record<string, number> = { fiets: 70000, onderdelen: 40000, banden: 9000, kleding: 22000, helm: 6000, voeding: 15000 };
+export const MATERIAL_NEED: Record<string, number> = { fiets: 70000, onderdelen: 40000, banden: 9000, kleding: 22000, helm: 6000, voeding: 15000, bidon: 3000 };
 
 const COMPANY_A = ['Pastificio', 'Ceramiche', 'Acciaierie', 'Cantine', 'Caseificio', 'Gruppo', 'Officine', 'Logistica', 'Termoidraulica', 'Mobilificio', 'Prosciuttificio', 'Edilizia', 'Assicurazioni', 'Tessitura', 'Oleificio'];
 const COMPANY_B = ['Moretti', 'Valdarno', 'Ferretti', 'del Garda', 'Brianza', 'Santoro', 'Bellini', 'Valtellina', 'Romagnoli', 'Marchetti', 'delle Langhe', 'Pellegrini', 'Monferrato', 'Rinaldi', 'Adriatica'];
@@ -235,10 +248,12 @@ export function monthlyFinances(s: Season, date: string) {
   const k = JSON.parse((db.prepare("SELECT value FROM game WHERE key = 'contract'").get() as any).value);
   const b = k.breakdown ?? {};
   book(db, date, 'verzekering', -(b.insurance ?? 80000) / 12, `Verzekering ${month}`);
-  book(db, date, 'voertuigen', -(b.vehicles ?? 40000) / 12, `Voertuigen ${month}`);
+  const autoQ = spons.find(x => x.slot === 'auto')?.quality;
+  const veh = (b.vehicles ?? 40000) * (1 - autoCover(autoQ)) / 12;
+  if (veh > 0) book(db, date, 'voertuigen', -veh, `Voertuigen ${month}${autoQ ? ` (deels gedekt door de autosponsor)` : ''}`);
   // materiaal: wat sponsors niet leveren, koop je zelf
   let own = 0;
-  for (const sl of MATERIAL_SLOTS) {
+  for (const sl of [...MATERIAL_SLOTS, 'bidon']) {
     const sp = spons.find(x => x.slot === sl);
     own += Math.max(0, MATERIAL_NEED[sl] - (sp?.material ?? 0));
   }
@@ -259,11 +274,17 @@ export function maybeSponsorOffer(s: Season, date: string) {
   // aanzien: positie onder Continental-ploegen + resultaten
   const pts = (s.db.prepare('SELECT COALESCE(sum(points),0) p FROM uci_points WHERE team_id = ?').get(s.focus) as any).p;
   const rep = Math.min(5, 1.6 + reputation(s).score / 40 + q / 60);   // aanzien en commercieel medewerker
-  const slot = R.pick(['fiets', 'onderdelen', 'banden', 'kleding', 'helm', 'helm', 'voeding', 'voeding', 'banden', 'co'] as Slot[]);
+  const slot = R.pick(['fiets', 'onderdelen', 'banden', 'kleding', 'helm', 'voeding', 'voeding', 'banden', 'co', 'bidon', 'auto', 'bus', 'shirt_borst', 'shirt_mouw', 'shirt_rug', 'shirt_broek'] as Slot[]);
   const exp = addDays(date, 14);
   let row: any;
   if (slot === 'co') {
     row = { slot, brand: companyName(R), quality: 2, cash: Math.round((15000 + rep * 9000 + R.range(-5000, 10000)) / 1000) * 1000, material: 0, bonus_win: 500, bonus_pro: 250, until: 2027 + R.int(1, 2) };
+  } else if (SHIRT_SLOTS.includes(slot)) {
+    row = { slot, brand: companyName(R), quality: clamp(Math.round(rep), 1, 5), cash: Math.round(SHIRT_BASE[slot] * (0.5 + rep * 0.3) * R.range(0.8, 1.2) / 500) * 500, material: 0, bonus_win: 0, bonus_pro: 0, until: 2027 + R.int(0, 2) };
+  } else if (slot === 'auto' || slot === 'bus') {
+    const cands = BRANDS[slot].filter(b => b[1] <= Math.floor(rep + R.range(-0.5, 0.8)));
+    const [brand, bq] = R.pick(cands.length ? cands : BRANDS[slot].slice(-2));
+    row = { slot, brand, quality: bq, cash: 0, material: slot === 'auto' ? Math.round(40000 * autoCover(bq) / 1000) * 1000 : Math.round((15000 + bq * 12000) / 1000) * 1000, bonus_win: 0, bonus_pro: 0, until: 2027 + R.int(1, 2) };
   } else {
     const cands = BRANDS[slot].filter(b => b[1] <= Math.floor(rep + R.range(0, 1.2)));
     const [brand, bq] = R.pick(cands.length ? cands : BRANDS[slot].slice(-2));
@@ -272,15 +293,15 @@ export function maybeSponsorOffer(s: Season, date: string) {
   }
   const current = s.db.prepare("SELECT * FROM sponsors WHERE status = 'actief' AND slot = ?").get(slot) as any;
   const { cost: buy } = buyoutCost(s, slot, date);
-  const better = slot === 'co' ? true : !current || row.quality > current.quality || (row.quality === current.quality && row.cash + row.material > current.cash + current.material);
+  const better = slot === 'co' || SHIRT_SLOTS.includes(slot) ? !current || row.cash > current.cash || slot === 'co' : !current || row.quality > current.quality || (row.quality === current.quality && row.cash + row.material > current.cash + current.material);
   const gain = current ? (row.cash + row.material - current.cash - current.material) * (row.until - 2026) - buy : 0;
   const worth = better && (!current || row.quality > current.quality || gain > 0);
-  const advice = q ? (slot === 'co' ? 'Extra geld, geen nadelen: tekenen.' : worth ? `Aanrader: beter dan wat je nu hebt${buy ? `, ook met de afkoopsom van € ${buy.toLocaleString('nl-NL')}` : ''}.` : better && buy ? `Twijfelgeval: beter materiaal, maar opzeggen kost € ${buy.toLocaleString('nl-NL')}.` : 'Niet doen: je huidige sponsor is beter.') : null;
+  const advice = q ? (slot === 'co' || (SHIRT_SLOTS.includes(slot) && !current) ? 'Extra geld, geen nadelen: tekenen.' : slot === 'bus' && worth ? `Aanrader: een ${BUS_KIND(row.quality)} betekent beter herstel na koersen.` : slot === 'auto' && worth ? `Aanrader: dekt ${Math.round(autoCover(row.quality) * 100)}% van de voertuigkosten.` : worth ? `Aanrader: beter dan wat je nu hebt${buy ? `, ook met de afkoopsom van € ${buy.toLocaleString('nl-NL')}` : ''}.` : better && buy ? `Twijfelgeval: beter materiaal, maar opzeggen kost € ${buy.toLocaleString('nl-NL')}.` : 'Niet doen: je huidige sponsor is beter.') : null;
   const res = s.db.prepare(`INSERT INTO sponsors (slot, brand, quality, cash, material, bonus_win, bonus_pro, until, status, offered, expires, advice)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'aanbod', ?, ?, ?)`).run(row.slot, row.brand, row.quality, row.cash, row.material, row.bonus_win, row.bonus_pro, row.until, date, exp, advice);
   const id = Number(res.lastInsertRowid);
   const mode = delegationMode(s.db, 'sponsors');
-  if (mode === 'automatisch' && slot !== 'co') {
+  if (mode === 'automatisch' && slot !== 'co') {   // shirtplekken, auto en bus beslist de commercieel medewerker ook
     if (worth) { acceptSponsor(s, id, date); s.message('sponsor', `Nieuwe sponsor: ${row.brand} (${SLOT_NL[slot as Slot]})`, 'Je commercieel medewerker heeft het aanbod geaccepteerd.'); }
     else { s.db.prepare("UPDATE sponsors SET status = 'afgewezen' WHERE id = ?").run(id); }
     return;

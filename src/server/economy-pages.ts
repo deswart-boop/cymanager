@@ -3,6 +3,7 @@
  */
 import type { Hono } from 'hono';
 import { roomCard } from './market-ui.ts';
+import { BUS_KIND } from '../game/economy.ts';
 import { salaryRoom } from '../game/board.ts';
 import { staffAsk, staffPending, staffNext, staffLeaving, offerStaffExtension } from '../game/staffcontract.ts';
 /** T/m-kolom van een staflid: jaar links, daarachter de stand of "verlengen" */
@@ -39,6 +40,7 @@ const stars = (q: number) => '★'.repeat(q) + '<span class="muted">' + '★'.re
 const DELEG: [string, string, string][] = [
   ['selectie', 'Selectie en tactiek', 'automatisch: de ploegleider kiest selectie en tactiek, de klok stopt niet meer · voorstel: de klok stopt, het voorstel staat klaar'],
   ['programma', 'Koersprogramma (.1 en .2)', 'automatisch: de ploegleider meldt de ploeg elke maand aan voor koersen · uitnodigingen beantwoord je altijd zelf'],
+  ['trainingsplan', 'Trainingsplan', 'automatisch: de trainer plant elke renner richting zijn doelen (intensief → koersspecifiek → taper → rust) en laat vermoeide renners rusten'],
   ['contracten', 'Biedingen en stageverzoeken', 'automatisch: de ploegleider verkoopt als een bod ruim boven de marktwaarde ligt en weigert anders, en laat talenten op stage gaan · de klok stopt er niet meer voor'],
   ['sponsors', 'Materiaalsponsors', 'automatisch: de commercieel medewerker accepteert betere aanbiedingen zelf · voorstel: je krijgt zijn advies erbij'],
 ];
@@ -117,14 +119,19 @@ export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
     const bySlot = (sl: string) => act.find(x => x.slot === sl);
     const extraCo = act.filter(x => x.slot === 'co').slice(1);
     const row = (sl: Slot) => { const x = bySlot(sl);
-      return `<tr><td>${SLOT_NL[sl]}</td><td>${x ? `<b>${esc(x.brand)}</b>` : '<span class="muted">– zelf inkopen –</span>'}</td><td>${MATERIAL_SLOTS.includes(sl) ? stars(Math.round(mat[sl])) : x ? stars(x.quality) : ''}</td>
+      return `<tr><td>${SLOT_NL[sl]}</td><td>${x ? `<b>${esc(x.brand)}</b>${sl === 'bus' ? ` <span class="muted">(${BUS_KIND(x.quality)})</span>` : ''}` : `<span class="muted">${sl.startsWith('shirt') ? '– vrij –' : sl === 'auto' ? '– eigen auto’s (lease) –' : sl === 'bus' ? '– geen bus: busje en auto’s –' : '– zelf inkopen –'}</span>`}</td><td>${MATERIAL_SLOTS.includes(sl) ? stars(Math.round(mat[sl])) : x ? stars(x.quality) : ''}</td>
         <td class="num">${x?.cash ? eur(x.cash) : ''}</td><td class="num">${x?.material ? eur(x.material) : MATERIAL_NEED[sl] ? `<span class="muted">−${eur(MATERIAL_NEED[sl])}</span>` : ''}</td><td>${x ? `t/m ${x.until}` : ''}</td>
         <td class="muted" style="font-size:12px;white-space:normal">${[x?.bonus_win ? `${eur(x.bonus_win)} per zege` : '', x?.bonus_pro ? `${eur(x.bonus_pro)} per .Pro-koers` : ''].filter(Boolean).join(' · ')}</td></tr>`; };
     const mode = delegationMode(s.db, 'sponsors');
     return c.html(gpage('Sponsors', s, `<h1>Sponsors</h1><div class="sub">${cq ? `Commercieel medewerker aanwezig (kwaliteit ${cq}): vaker en betere aanbiedingen.` : 'Geen commercieel medewerker: weinig en kleine aanbiedingen. <a href="/spel/staf?rol=commercieel">Zoek er een →</a>'} · delegatie: ${mode}</div>
-    <div class="dash"><div class="card c8"><h3>Huidige sponsors</h3><table><tr><th>Plek</th><th>Merk</th><th>Kwaliteit</th><th class="num">Geld/jaar</th><th class="num">Materiaal/jaar</th><th>Contract</th><th>Bonussen</th></tr>
-      ${(['hoofd', 'co', 'fiets', 'onderdelen', 'banden', 'kleding', 'helm', 'voeding'] as Slot[]).map(row).join('')}${extraCo.map(x => `<tr><td>Co-sponsor</td><td><b>${esc(x.brand)}</b></td><td></td><td class="num">${eur(x.cash)}</td><td></td><td>t/m ${x.until}</td><td></td></tr>`).join('')}</table></div>
-      <div class="card c4"><h3>Wat doet materiaal?</h3><ul class="list" style="font-size:13px"><li><b>Fiets</b> – tijdrijden en klimmen</li><li><b>Groepset & wielen</b> – tijdrijden, vlak</li><li><b>Banden</b> – minder lekke banden en pech</li>
+    <div class="dash"><div class="card c8"><h3>Huidige sponsors</h3><div style="overflow-x:auto"><table><tr><th>Plek</th><th>Merk</th><th>Kwaliteit</th><th class="num">Geld/jaar</th><th class="num">Materiaal/jaar</th><th>Contract</th><th>Bonussen</th></tr>
+      <tr><td colspan="7" class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px">Naam en shirt</td></tr>
+      ${(['hoofd', 'co', 'shirt_borst', 'shirt_mouw', 'shirt_rug', 'shirt_broek'] as Slot[]).map(row).join('')}
+      <tr><td colspan="7" class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px">Materiaal</td></tr>
+      ${(['fiets', 'onderdelen', 'banden', 'kleding', 'helm', 'voeding', 'bidon'] as Slot[]).map(row).join('')}
+      <tr><td colspan="7" class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.5px">Voertuigen</td></tr>
+      ${(['auto', 'bus'] as Slot[]).map(row).join('')}${extraCo.map(x => `<tr><td>Co-sponsor</td><td><b>${esc(x.brand)}</b></td><td></td><td class="num">${eur(x.cash)}</td><td></td><td>t/m ${x.until}</td><td></td></tr>`).join('')}</table></div></div>
+      <div class="card c4"><h3>Wat doet materiaal?</h3><ul class="list" style="font-size:13px"><li><b>Fiets</b> – tijdrijden en klimmen</li><li><b>Groepset & wielen</b> – tijdrijden, vlak</li><li><b>Banden</b> – minder lekke banden en pech</li><li><b>Auto's</b> – dekken een deel van de voertuigkosten (± 45–100%)</li><li><b>Bus / camper</b> – beter herstel na koersen: camper 3%, kleine teambus 6%, teambus 10% minder vermoeidheid</li><li><b>Shirtplekken en bidons</b> – vooral geld</li>
         <li><b>Kleding</b> – een beetje aerodynamica</li><li><b>Helmen</b> – aerodynamica in de tijdrit, minder zware gevolgen bij een val</li><li><b>Voeding</b> – sneller herstel</li></ul><p class="muted" style="font-size:12px">Zonder sponsor koop je het zelf in (basismateriaal ★★). Een topmerk scheelt tot ±2 ratingpunten in een tijdrit.</p></div>
       <div class="card c12" id="aanbod"><h3>Aanbiedingen</h3>${offers.length ? `<table><tr><th>Plek</th><th>Merk</th><th>Kwaliteit</th><th class="num">Geld/jaar</th><th class="num">Materiaal/jaar</th><th>Contract</th><th>Geldig tot</th><th class="num" title="Wat het kost om je huidige contract op deze plek op te zeggen (50% van de resterende waarde)">Afkoop</th><th>Advies</th><th></th></tr>${offers.map(o => { const bo = buyoutCost(s, o.slot); return `<tr><td>${SLOT_NL[o.slot as Slot]}</td><td><b>${esc(o.brand)}</b></td><td>${stars(o.quality)}</td>
         <td class="num">${o.cash ? eur(o.cash) : ''}</td><td class="num">${o.material ? eur(o.material) : ''}</td><td>t/m ${o.until}</td><td>${nlDate(o.expires)}</td><td class="num">${bo.cost ? `<span class="warn" title="Contract met ${esc(bo.current.brand)} loopt t/m ${bo.current.until}">${eur(bo.cost)}</span>` : '–'}</td><td class="muted" style="font-size:12px;white-space:normal">${esc(o.advice ?? '—')}</td>
@@ -166,12 +173,7 @@ export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
       <div class="card c6"><h3>Delegeren</h3><form method="post" action="/spel/delegeren">${DELEG.map(([k, l, help]) => { const m = delegationMode(s.db, k);
           return `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center"><b>${l}</b><select name="${k}">${['zelf', 'voorstel', 'automatisch'].map(o => `<option${o === m ? ' selected' : ''}>${o}</option>`).join('')}</select></div><div class="muted" style="font-size:12px">${help}</div></div>`; }).join('')}
         <p class="muted" style="font-size:12px">Rennerscontracten, staf zoeken en uitnodigingen beantwoorden doe je altijd zelf.</p><button>Opslaan</button></form>
-        </div><div class="card c6"><h3>Trainingskamp</h3><form method="post" action="/spel/kamp"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-          <select name="place">${CAMP_PLACES.map(([p, cost]) => `<option value="${esc(p)}">${esc(p)} (± ${eur(cost)} p.p./dag)</option>`).join('')}</select><input type="date" name="start" value="${addDays(s.date, 7)}" min="${addDays(s.date, 3)}" max="2027-12-20"></div>
-          <div style="max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:8px">${myRiders.map(r => `<label style="display:block"><input type="checkbox" name="r" value="${r.id}"> ${esc(r.name)} <span class="muted">${r.avg}</span></label>`).join('')}</div>
-          <button>Boek 10 dagen</button></form>
-        <p class="muted" style="font-size:12px">Renners op kamp zijn niet beschikbaar voor koersen. Na afloop: betere vorm (hoogte werkt het best, een goede trainer versterkt het effect).</p>
-        ${camps.length ? `<table>${camps.map(k => `<tr><td>${esc(k.place)}</td><td>${nlDate(k.start)} – ${nlDate(k.end)}</td><td class="num">${JSON.parse(k.riders).length} renners</td><td class="muted">${k.done ? 'afgerond' : 'gepland'}</td></tr>`).join('')}</table>` : ''}</div>
+        </div><div class="card c6"><h3>Trainingskampen</h3><p class="muted">Trainingskampen, het trainingsplan en de focus per renner regel je op de pagina <a href="/spel/training">Training</a>.</p></div>
       ` : `<div class="card c12"><h3>Stafmarkt <span><a href="/spel/staf?tab=zoeken"${!rol ? ' style="color:var(--gold)"' : ''}>alle</a>${roles.map(r => ` · <a href="/spel/staf?rol=${r}"${r === rol ? ' style="color:var(--gold)"' : ''}>${ROLE_NL[r]}</a>`).join('')}</span></h3>
         <table><tr><th>Naam</th><th>Rol</th><th class="num">Kwal.</th><th>Specialisatie</th><th class="num">Lft</th><th class="num">Salaris/jaar</th><th></th></tr>
         ${market.map(x => `<tr><td>${flag(x.nation)} ${esc(x.name)}</td><td>${ROLE_NL[x.role as Role]}</td>${qcell(x.quality)}<td class="muted">${esc(x.spec)}</td><td class="num">${x.age}</td><td class="num">${eur(x.salary)}</td>
@@ -193,7 +195,7 @@ export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
     const f = await c.req.parseBody({ all: true });
     const ids = ([] as any[]).concat(f.r ?? []).map(Number);
     const err = bookCamp(s, String(f.place), String(f.start), ids);
-    return c.redirect('/spel/staf?m=' + encodeURIComponent(err ? `Niet gelukt: ${err}` : 'Trainingskamp geboekt.'));
+    return c.redirect('/spel/training?tab=kampen&m=' + encodeURIComponent(err ? `Niet gelukt: ${err}` : 'Trainingskamp geboekt.') + '#kampen');
   });
 }
 

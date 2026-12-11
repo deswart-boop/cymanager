@@ -260,3 +260,7 @@ CREATE TABLE IF NOT EXISTS staff_offers (id INTEGER PRIMARY KEY, staff_id INTEGE
 CREATE TABLE IF NOT EXISTS staff_next (staff_id INTEGER PRIMARY KEY, salary INTEGER, until INTEGER);
 CREATE TABLE IF NOT EXISTS staff_leaving (staff_id INTEGER PRIMARY KEY, date TEXT);
 CREATE TABLE IF NOT EXISTS monthly_reports (month TEXT PRIMARY KEY, date TEXT, data TEXT);
+
+-- v0.12: trainingsplan
+CREATE TABLE IF NOT EXISTS training_blocks (id INTEGER PRIMARY KEY, rider_id INTEGER NOT NULL, kind TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, by TEXT);
+CREATE TABLE IF NOT EXISTS rider_flags (race_id TEXT NOT NULL, rider_id INTEGER NOT NULL, quit INTEGER NOT NULL DEFAULT 0, leave_after INTEGER, PRIMARY KEY (race_id, rider_id));   -- v0.12: afstappen na het werk / verlaat de koers na etappe X

@@ -9,6 +9,7 @@ import { salaryFor } from '../import/derive.ts';
 import { NAMES, raceDayTarget, importance } from './world.ts';
 import { raceFit, loadRaceSpecs } from './fit.ts';
 import { createOffers } from './manager.ts';
+import { createOwnTeam } from './founding.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 export const SAVES = path.join(ROOT, 'saves');
@@ -18,10 +19,10 @@ export const NC_DATE = '2027-06-27';
 
 export function savePath(name: string) { return path.join(SAVES, `${name.replace(/[^a-z0-9_-]/gi, '_')}.db`); }
 
-export function newGame(name: string, opts: { seed?: number; focusTeam?: string; manager?: string } = {}) {
+export function newGame(name: string, opts: { seed?: number; focusTeam?: string; manager?: string; own?: { name: string; region: string; color: string } } = {}) {
   fs.mkdirSync(SAVES, { recursive: true });
   const file = savePath(name);
-  if (fs.existsSync(file)) fs.rmSync(file);
+  for (const f of [file, `${file}-wal`, `${file}-shm`]) if (fs.existsSync(f)) fs.rmSync(f);   // ook oude WAL-bestanden, anders 'malformed'
   fs.copyFileSync(START_DB, file);
   const db = new DatabaseSync(file);
   db.exec(fs.readFileSync(path.join(import.meta.dirname, 'schema.sql'), 'utf8'));
@@ -33,10 +34,12 @@ export function newGame(name: string, opts: { seed?: number; focusTeam?: string;
   if (opts.manager) setKey.run('manager', opts.manager);
   db.exec('BEGIN');
   const gen = fillRosters(db, R);
+  if (opts.own) createOwnTeam(db, seed, opts.own);
   const nc = addNationalChampionships(db, R);
   initRiderState(db, R);
   db.prepare("INSERT INTO race_state (race_id) SELECT id FROM races").run();
-  if (!opts.focusTeam) { createOffers(db, seed); setKey.run('phase', 'aanbod'); }
+  if (opts.own) setKey.run('phase', 'oprichting');
+  else if (!opts.focusTeam) { createOffers(db, seed); setKey.run('phase', 'aanbod'); }
   db.exec('COMMIT');
   db.close();
   return { file, seed, generated: gen, nationalChampionships: nc };

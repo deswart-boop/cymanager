@@ -72,7 +72,7 @@ export interface RaceInput {
   weather?: Weather[];
 }
 
-export interface StagePlan { tactics?: Record<string, Tactic>; roles?: Record<number, string> }
+export interface StagePlan { tactics?: Record<string, Tactic>; roles?: Record<number, string>; leave?: number[] }
 
 /**
  * Een koers die rit voor rit gereden kan worden (de speler kan tussen de ritten zijn plan aanpassen).
@@ -140,6 +140,7 @@ export class RaceSim {
       const row = res.rows.find(x => x.riderId === r.id);
       r.fatigue = Math.min(1, Math.max(0, r.fatigue + load * (1.15 - r.h.recovery / 100) + (row?.inBreak ? 0.025 : 0) - 0.03));
     }
+    for (const id of plan.leave ?? []) out.add(id);   // gepland: verlaat de koers na deze rit
     this.out = [...out];
   }
 

@@ -7,6 +7,7 @@ import { rng, hashSeed, clamp } from '../import/util.ts';
 import type { Season } from './season.ts';
 import { staffQ } from './economy.ts';
 import { devBoost } from './market.ts';
+import { blockDevFactor } from './training.ts';
 
 export const KEYS = ['flat', 'cobble', 'hill', 'mountain', 'sprint', 'leadout', 'tt_long', 'tt_short', 'prologue', 'gc', 'oneday'] as const;
 export const FOCUS: Record<string, [string, string[]]> = {
@@ -41,7 +42,7 @@ export function developMonthly(s: Season, date: string) {
     // trainingsfactor
     let train = mine ? 0.9 + trainerQ / 250 : TRAIN[row.cls] ?? 1;
     if (camped.has(row.id)) train *= 1.2;
-    if (mine) train *= devBoost(s, row.id, date);   // stagiaire, of op stage bij een grotere ploeg
+    if (mine) train *= devBoost(s, row.id, date) * blockDevFactor(s, row.id, date);   // stagiaire / stage elders, en het trainingsplan
     const expected = Math.max(1, (st.target_days || 55) * (month - 1) / 12);
     const racing = month <= 2 ? 1 : 0.7 + 0.3 * Math.min(1.2, st.race_days / expected);
     const injured = st.injury_until && st.injury_until >= addMonths(date, -1) && st.injury && !/ziek/.test(st.injury) ? 0.5 : 1;
