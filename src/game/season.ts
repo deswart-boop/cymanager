@@ -51,6 +51,8 @@ export class Season {
   seed!: number;
   year = 2027;
   /** wordt door de server gezet: seizoensrapport bewaren vlak voor de jaarwissel */
+  /** v0.13.3: antwoorden op jouw aanbiedingen van vandaag (klok stopt) */
+  _answers: string[] = [];
   beforeRollover?: (s: Season) => void;
   focus!: string | null;
   manual = false;          // speler bestuurt de focusploeg
@@ -592,6 +594,7 @@ export class Season {
   advance(until: string, stopAtDecision = false, deadlinesOnly = false) {
     const t0 = Date.now(); let races = 0; let reason: string | null = null;
     const startDate = this.date;
+    this._answers = [];
     this.db.exec('BEGIN');
     for (const s of this.specs) if (s.race.start_date <= addDays(this.date, ENTRY_LEAD) && this.status.get(s.race.id) === 'gepland') this.decideEntries(s);
     while (this.date <= until) {
@@ -622,6 +625,7 @@ export class Season {
       this.date = addDays(d, 1);
       if (stopAtDecision && !deadlinesOnly && ownRaceEnded) { reason = 'uitslag'; break; }
       if (stopAtDecision && !deadlinesOnly && stageDone) { reason = `etappe:${stageDone}`; break; }
+      if (stopAtDecision && this.manual && this._answers.length) { reason = 'melding:' + this._answers.join(' · '); break; }   // v0.13.3: antwoord op je aanbod → klok stopt meteen
     }
     this.save();
     this.db.exec('COMMIT');

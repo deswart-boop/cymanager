@@ -444,6 +444,14 @@ export function elsewhereDaily(s: Season, d: string) {
     const cls = s.teams.get(team)?.class ?? r.cls;
     s.db.prepare('INSERT OR REPLACE INTO pending_moves (rider_id, team_id, salary, until) VALUES (?, ?, ?, ?)').run(r.id, team, salaryFor(r.average, cls === 'WT' || cls === 'PRT' ? cls : 'CT', R, age), NY() + R.int(0, 2));
     if (next) next.set(team, (next.get(team) ?? 0) + 1);
+    const mine = s.db.prepare("SELECT id, kind FROM contract_offers WHERE rider_id = ? AND status = 'bedenktijd'").get(r.id) as any;
+    if (mine) {   // v0.13.3: jouw aanbod liep nog – hij kiest voor een ander, je hoort het meteen
+      const nm = s.riders.get(r.id)?.name ?? '?', tn = s.teams.get(team)?.name ?? '?';
+      const txt = team === r.team_id ? `heeft verlengd bij ${tn}` : `heeft voor ${NY()} gekozen voor ${tn}`;
+      s.db.prepare("UPDATE contract_offers SET status = 'geweigerd', answer = ? WHERE id = ?").run(txt, mine.id);
+      s.message('contract', `${nm} kiest voor ${tn}`, `${nm} ${txt}. Je aanbod vervalt.`, `renner:${r.id}`);
+      s._answers.push(`${nm} ${txt}; je aanbod vervalt`);
+    }
     if (s.db.prepare('SELECT 1 FROM shortlist WHERE rider_id = ?').get(r.id))
       s.message('scouting', `${s.riders.get(r.id)?.name} ${team === r.team_id ? 'verlengt bij ' + s.teams.get(team)?.name : 'tekent voor ' + NY() + ' bij ' + s.teams.get(team)?.name}`, `Een renner van je volglijst heeft voor ${NY()} getekend. Hij is niet meer beschikbaar.`, `renner:${r.id}`);
   }

@@ -1,5 +1,17 @@
 # Wat is nieuw
 
+## 0.13.4 – Analyse: de selectie op papier
+- Nieuw tabblad **Selectie op papier** op Analyse (naast Resultaten)
+- **Profiel van de ploeg**: per onderdeel (klimmen, klassement, heuvels, sprint, lead-out, vlak, tijdrit, kasseien, eendagskoersen) je beste renner, je beste drie, het gemiddelde van de Continental-ploegen en jouw rang daartussen
+- **Rollen**: kopmannen, specialisten en knechten per type (klimmer, sprinter, tijdrijder, klassieker, puncheur); leeftijdsopbouw, aflopende contracten en koersdagen per renner
+- **Wat mis je?** Advies van je ploegleider op basis van je programma: zwakke onderdelen in koersen die je veel rijdt, sprinter zonder lead-out, te weinig renners, aflopende contracten van sleutelrenners, vergrijzing of geen jeugd. Met een knop **Zoek zo'n renner** (rennerslijst gefilterd op type, beschikbaar en interesse)
+- Ratings van andere ploegen zijn de schattingen van je scout
+
+## 0.13.3 – klok en berichten
+- Een antwoord op je aanbod (vrije renner, verlenging, overname, contract voor volgend jaar) stopt de klok dezelfde dag, met een melding: aangenomen, afgewezen (met reden) of tegenvoorstel. Ook bij 1 week, 1 maand en einde seizoen
+- Tekent een renner elders terwijl jouw aanbod nog loopt, dan hoor je dat meteen, je aanbod vervalt en de klok stopt
+- **Verder ▶** speelt hooguit een week door (eerder stoppen bij een beslissing, een antwoord of een koers van je ploeg)
+
 ## 0.13.2 – de transfermarkt klopt
 - **Elders getekend is nu echt**: vanaf 1 augustus tekenen renners met een aflopend contract op een vaste dag, bij hun eigen ploeg (verlengd) of bij een nieuwe ploeg. Die keuze wordt bewaard en geldt ook bij de jaarwissel. Staat zo'n renner op je volglijst, dan krijg je bericht
 - **Renners**: pil "✍ verlengd" of "✍ Nieuwe ploeg" onder de ploeg, en in de kop van de rennerspagina. Op het tabblad Contract staat duidelijk dat hij al getekend heeft

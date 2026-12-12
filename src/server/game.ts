@@ -213,7 +213,7 @@ export function registerGame(app: Hono) {
     return `<a class="hteam" href="/spel/ploeg/${esc(t.id)}" title="Naar je ploeg" style="flex-direction:row;align-items:center;gap:10px"><span class="shirt" style="width:34px;height:34px;border-radius:9px;margin:0;${logo}"></span><span style="display:flex;flex-direction:column;font-size:inherit;color:inherit"><b>${esc(t.name)}</b><span>${({ WT: 'UCI WorldTeam', PRT: 'UCI ProTeam', CT: 'UCI Continental' } as Record<string, string>)[t.class] ?? CLASS[t.class] ?? t.class} · ${flag(t.country)}</span></span></a>`; };
   const headerBar = (s: Season) => `<div class="hbar">${teamBadge(s)}${liveLink(s)}<span class="hdate" title="Huidige speldatum">📅 ${['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'][new Date(s.date + 'T12:00:00Z').getUTCDay()]} ${nlDate(s.date)} ${s.date.slice(0, 4)}</span>${advButtons(s)}</div>`;
   const advButtons = (s: Season) => `<form method="post" action="/spel/door" class="adv">
-      ${s.manual ? '<button class="cta" name="modus" value="beslissing" title="Speel door tot je iets moet beslissen of tot na de volgende koers van je ploeg">Verder ▶</button>' : ''}<button name="dagen" value="1" title="Eén dag verder">1 dag</button><button name="dagen" value="7" title="Een week verder (stopt bij een deadline)">1 week</button><button name="dagen" value="30" title="Een maand verder (stopt bij een deadline)">1 maand</button>
+      ${s.manual ? '<button class="cta" name="modus" value="beslissing" title="Speel hooguit een week door; eerder stoppen bij een beslissing, een antwoord of na een koers van je ploeg">Verder ▶</button>' : ''}<button name="dagen" value="1" title="Eén dag verder">1 dag</button><button name="dagen" value="7" title="Een week verder (stopt bij een deadline)">1 week</button><button name="dagen" value="30" title="Een maand verder (stopt bij een deadline)">1 maand</button>
       ${s.date >= D('12-12') ? `<button name="tot" value="${NY()}-01-01" class="alt" style="background:transparent;border:1px solid var(--acc);color:var(--acc)" title="Door naar 1 januari: de jaarwissel">⏭ naar ${NY()}</button>` : `<button name="tot" value="${Y()}-12-31" class="alt" style="background:transparent;border:1px solid var(--acc);color:var(--acc)" onclick="return confirm('Doorspelen tot het einde van het seizoen? Het spel stopt nog wel bij deadlines (uitnodigingen, sponsors, selecties).')">⏭ einde seizoen</button>`}</form>`;
 
   // ------------------------------------------------ nieuw spel / aanbiedingen / vandaag
@@ -425,7 +425,7 @@ export function registerGame(app: Hono) {
       if (x.startsWith('etappe:')) return `ETAPPE:${x.slice(7)}`;
       return '';
     };
-    if (f.modus === 'beslissing') msg = why(s.advance(`${s.year + 1}-12-31`, true));
+    if (f.modus === 'beslissing') msg = why(s.advance(addDays(s.date, 6), true));   // v0.13.3: hooguit een week
     else {
       let until = f.tot ? String(f.tot) : addDays(s.date, +(f.dagen ?? 1) - 1);
       if (until >= s.date) msg = why(s.advance(until, true, true));   // ook week/maand/einde stoppen bij een deadline

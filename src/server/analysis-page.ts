@@ -6,6 +6,7 @@ import type { Hono } from 'hono';
 import type { Season } from '../game/season.ts';
 import { esc, flag } from './ui.ts';
 import { countryName } from '../game/world.ts';
+import { selectionTab } from './team-analysis.ts';
 
 type Ctx = { getSeason: () => Season | null; gpage: (t: string, s: Season, b: string, f?: string) => string };
 type Row = { race: string; stage: number; cls: string; country: string; terrain: string; finish: string; best: number; top10: number; win: number; brk: number; field: number; pts: number; riders: { id: number; rank: number }[] };
@@ -72,9 +73,12 @@ export function registerAnalysis(app: Hono, { getSeason, gpage }: Ctx) {
     let years: number[] = [];
     try { years = (s.db.prepare('SELECT DISTINCT year FROM hist_startlist WHERE team_id = ? ORDER BY year DESC').all(s.focus) as any[]).map(r => r.year); } catch { /* geen archief */ }
     const jaar = +(c.req.query('jaar') ?? 0) || null;
+    const tab = c.req.query('tab') === 'selectie' ? 'selectie' : 'resultaten';
+    const tabs = `<div class="tabs" style="margin:6px 0 12px"><a href="/spel/analyse"${tab === 'resultaten' ? ' class="on"' : ''}>📈 Resultaten</a><a href="/spel/analyse?tab=selectie"${tab === 'selectie' ? ' class="on"' : ''}>🧩 Selectie op papier</a></div>`;
+    if (tab === 'selectie') return c.html(gpage('Analyse', s, `<h1>Analyse</h1><div class="sub">De selectie van ${esc(s.teams.get(s.focus)?.name ?? '')} op papier: sterke en zwakke kanten t.o.v. de andere Continental-ploegen, en wat je mist voor je programma.</div>${tabs}${selectionTab(s)}`));
     const rows = collect(s, jaar && years.includes(jaar) ? jaar : null);
     const nav = `<div class="filterbar" style="margin-bottom:10px"><span class="muted">Seizoen:</span> <a href="/spel/analyse"${!jaar ? ' style="color:var(--gold)"' : ''}>${s.year} (lopend)</a>${years.map(y => ` · <a href="/spel/analyse?jaar=${y}"${jaar === y ? ' style="color:var(--gold)"' : ''}>${y}</a>`).join('')}</div>`;
-    if (!rows.length) return c.html(gpage('Analyse', s, `<h1>Analyse</h1>${nav}<p class="muted">Nog geen koersen gereden in dit seizoen.</p>`));
+    if (!rows.length) return c.html(gpage('Analyse', s, `<h1>Analyse</h1>${tabs}${nav}<p class="muted">Nog geen koersen gereden in dit seizoen.</p>`));
     const ref = rows.reduce((a, r) => a + r.field, 0) / rows.length;   // gemiddelde veldsterkte van jouw koersen
     const all = group(rows, () => 'alles', ref)[0];
     const fmt = (v: number | null, d = 1) => v == null ? '–' : v.toFixed(d).replace('.', ',');
@@ -99,7 +103,7 @@ export function registerAnalysis(app: Hono, { getSeason, gpage }: Ctx) {
       return { id, n: xs.length, top10: xs.filter(x => x.rank <= 10).length, avg: xs.reduce((a, x) => a + perf(x.rank, x.field, ref), 0) / xs.length, best: scores[0], worst: scores.length > 1 ? scores[scores.length - 1] : null, scores };
     }).sort((a, b) => b.avg - a.avg);
     const rname = (id: number) => { const r = s.riders.get(id); return r ? `${flag(r.nation)} <a href="/spel/renner/${id}">${esc(r.name)}</a>` : String(id); };
-    return c.html(gpage('Analyse', s, `<h1>Analyse</h1><div class="sub">Waar scoort ${esc(s.teams.get(s.focus)?.name ?? '')}? ${all.n} koersdagen, ${all.wins} zege${all.wins === 1 ? '' : 's'}, top 10 op ${pct(all.top10)} van de dagen, gemiddelde score ${Math.round(all.score)}.</div>${nav}
+    return c.html(gpage('Analyse', s, `<h1>Analyse</h1><div class="sub">Waar scoort ${esc(s.teams.get(s.focus)?.name ?? '')}? ${all.n} koersdagen, ${all.wins} zege${all.wins === 1 ? '' : 's'}, top 10 op ${pct(all.top10)} van de dagen, gemiddelde score ${Math.round(all.score)}.</div>${tabs}${nav}
       <div class="dash">
       <div class="card c12"><h3>Advies voor je programma</h3><div style="display:flex;gap:28px;flex-wrap:wrap">
         <div><b class="ok">Dit ligt jullie</b><ul class="list">${good.map(g => `<li>${esc(g.l)} <span class="m">score ${Math.round(g.score)} · ${g.n} dagen · top 10 ${pct(g.top10)}</span></li>`).join('') || '<li class="muted">Nog niets dat er duidelijk uitspringt.</li>'}</ul></div>

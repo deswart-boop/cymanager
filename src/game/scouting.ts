@@ -269,6 +269,8 @@ export function decideOffers(s: Season, date: string) {
     const status = res.ok ? 'getekend' : res.counter ? 'tegenbod' : 'geweigerd';
     s.db.prepare('UPDATE contract_offers SET status = ?, answer = ? WHERE id = ?').run(status, res.msg, o.id);
     if (!res.ok) s.message('contract', res.counter ? `${r.name} doet een tegenvoorstel` : `${r.name} zegt nee`, res.msg + (res.counter ? '. Doe een nieuw aanbod op zijn pagina.' : '.'), `renner:${o.rider_id}`);
+    const what = o.kind === 'koop' ? 'je overnamebod' : o.kind === 'volgend' ? `je aanbod voor ${NY()}` : o.kind === 'verlenging' ? 'je verlengingsaanbod' : 'je aanbod';
+    s._answers.push(res.ok ? `${r.name} heeft ${what} aangenomen: hij tekent` : res.counter ? `${r.name} doet een tegenvoorstel op ${what} (± € ${Math.round(res.counter).toLocaleString('nl-NL')})` : `${r.name} wijst ${what} af – ${String(res.msg).replace(/[.!]$/, '').replace(r.name + ' ', '')}`);
   }
 }
 
