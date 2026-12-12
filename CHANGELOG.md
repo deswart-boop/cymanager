@@ -1,5 +1,8 @@
 # Wat is nieuw
 
+## 0.13.4-1 – snellere rennerslijst
+- Zoeken en filteren op de rennerslijst duurde lang (interesse werd voor elke renner opnieuw berekend, met telkens het aanzien en de salarisruimte). Nu één keer per verzoek; het interesse-filter komt als laatste. Interesse-filter over alle renners: ± 0,9 s → ± 0,4 s, gewone zoekopdracht < 0,1 s
+
 ## 0.13.4 – Analyse: de selectie op papier
 - Nieuw tabblad **Selectie op papier** op Analyse (naast Resultaten)
 - **Profiel van de ploeg**: per onderdeel (klimmen, klassement, heuvels, sprint, lead-out, vlak, tijdrit, kasseien, eendagskoersen) je beste renner, je beste drie, het gemiddelde van de Continental-ploegen en jouw rang daartussen

@@ -65,9 +65,9 @@ export function registerWorld(app: Hono, { getSeason, gpage, rlink, tlink, rng }
       if (q.besch === 'vrij' && !(r.team_id == null && !pm)) return false;
       if (q.besch === 'aflopend' && !(r.team_id && r.team_id !== s.focus && r.contract_until <= Y() && !pm && !leaving.has(r.id))) return false;
       if (q.besch === 'getekend' && !(pm || leaving.has(r.id))) return false;
-      if (q.interesse) { const it = interest(s, r.id); r._it = it; if (q.interesse === 'ja' ? it.level !== 'ja' : it.level === 'nee') return false; }
       if (q.land && r.nation !== q.land) return false;
       if (q.lft && sr.age > +q.lft) return false;
+      if (q.interesse) { const it = interest(s, r.id); r._it = it; if (q.interesse === 'ja' ? it.level !== 'ja' : it.level === 'nee') return false; }
       return true;
     }).map(r => {
       const tkeys = q.type ? TYPES[q.type]?.[1] : null;

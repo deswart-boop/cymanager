@@ -132,16 +132,23 @@ export function interest(s: Season, id: number): { level: 'ja' | 'misschien' | '
   const row = riderRow(s, id); const r = s.riders.get(id);
   if (!row || !r) return { level: 'nee', why: 'onbekende renner' };
   if (row.team_id === s.focus) return { level: 'ja', why: 'rijdt al voor jullie' };
-  const age = r.age; const rep = teamReputation(s);
+  // v0.13.5: aanzien en salarisruimte één keer per speldag (de rennerslijst vraagt dit voor duizenden renners)
+  let C = (s as any)._intC;
+  if (!C || C.date !== s.date || Date.now() - C.t > 1500) {   // binnen één paginaverzoek niet steeds opnieuw
+    const ck = s.date + '|' + (s.db.prepare("SELECT (SELECT COALESCE(max(id), 0) FROM contract_offers) || '-' || (SELECT count(*) FROM riders WHERE team_id = ?) || '-' || (SELECT count(*) FROM contract_next) || '-' || (SELECT count(*) FROM pending_moves) k").get(s.focus ?? '') as any).k;
+    if (!C || C.k !== ck) C = { k: ck, rep: teamReputation(s), room: new Map<number, number>(), pend: new Map((s.db.prepare('SELECT rider_id, team_id FROM pending_moves').all() as any[]).map(x => [x.rider_id, x.team_id])) };
+    C.date = s.date; C.t = Date.now(); (s as any)._intC = C;
+  }
+  const age = r.age; const rep = C.rep as number;
   if (age >= 38) return { level: 'nee', why: 'stopt met koersen' };
   if (row.average >= 66 + rep * 2) return { level: 'nee', why: 'is te goed voor een Continental-ploeg met jullie aanzien en wacht op een grotere ploeg' };
   if (age <= 24 && row.potential >= 78 + rep * 2) return { level: 'nee', why: 'is een groot talent en wil naar een ProTeam of WorldTeam' };
-  const pm = s.db.prepare('SELECT team_id FROM pending_moves WHERE rider_id = ?').get(id) as any;
+  const pmt = C.pend.get(id) as string | undefined; const pm = pmt ? { team_id: pmt } : null;
   if (pm) return { level: 'nee', why: pm.team_id === row.team_id ? `heeft al verlengd bij ${s.teams.get(pm.team_id)?.name}` : `heeft voor ${NY()} al getekend bij ${s.teams.get(pm.team_id)?.name}` };
   const cls = r.teamClass;
   if ((cls === 'WT' || cls === 'PRT') && age < 31 && row.average >= 56 + rep * 3) return { level: 'nee', why: 'rijdt liever bij een ProTeam of WorldTeam dan bij een Continental-ploeg' };
   const year = row.team_id ? NY() : Y();
-  const room = salaryRoom(s, year).room;
+  const room = C.room.get(year) ?? (C.room.set(year, salaryRoom(s, year).room), C.room.get(year));
   const ask = askingSalary(s, id);
   if (ask > Math.max(0, room) + 2000) return { level: 'misschien', why: `vraagt ± € ${(Math.round(ask / 500) * 500).toLocaleString('nl-NL')} per jaar; dat past nu niet in je salarisruimte voor ${year}` };
   if (cls === 'WT' || cls === 'PRT') return { level: 'misschien', why: 'zou afzakken naar een Continental-ploeg; alleen bij een goed aanbod' };
