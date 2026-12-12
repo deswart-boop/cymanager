@@ -1,5 +1,13 @@
 # Wat is nieuw
 
+## 0.13.2 – de transfermarkt klopt
+- **Elders getekend is nu echt**: vanaf 1 augustus tekenen renners met een aflopend contract op een vaste dag, bij hun eigen ploeg (verlengd) of bij een nieuwe ploeg. Die keuze wordt bewaard en geldt ook bij de jaarwissel. Staat zo'n renner op je volglijst, dan krijg je bericht
+- **Renners**: pil "✍ verlengd" of "✍ Nieuwe ploeg" onder de ploeg, en in de kop van de rennerspagina. Op het tabblad Contract staat duidelijk dat hij al getekend heeft
+- **Filter Beschikbaar**: alle / echte vrije renners / aflopend contract en nog vrij / al getekend voor volgend jaar
+- **Filter Huidig niveau** (meerkeuze): WorldTeam, ProTeam, Continental, clubrenner, lokale selectie, zonder ploeg (vervangt de keuzelijst Ploeg en het vinkje "contract loopt af")
+- **Interesse** in jouw ploeg per renner: 🙂 ja, 😐 misschien, 🙅 nee, met de reden onder de muis. Filter "wil bij jullie tekenen" of "ja of misschien". Toppers van WorldTeams en ProTeams komen niet naar een Continental-ploeg met weinig aanzien. Te dure renners zijn "misschien". Ook op de rennerspagina en bij aanbiedingen
+- **Ploegen**: kolom Aanzien (0–100) voor elke ploeg
+
 ## 0.13.1
 - **Light mode**: kies Donker of Licht op de pagina Beheer (per browser onthouden)
 - **Beheer**: opslaan, opslagmomenten laden en een nieuw spel beginnen staan nu op Beheer; "Opslaan" is weg uit de linkerbalk

@@ -30,7 +30,7 @@ import { monthReportPage } from './report-page.ts';
 import { registerTraining } from './training-pages.ts';
 import { blockAt, BLOCKS } from '../game/training.ts';
 import { latestReport, reportFresh } from '../game/reports.ts';
-import { isStagiaire, canRideFor, stageRequest, rosterCount, mk } from '../game/market.ts';
+import { isStagiaire, canRideFor, stageRequest, rosterCount, mk, pendingFor } from '../game/market.ts';
 import { salaryView, askingSalary, willing, onShortlist, ROSTER_MAX, extensionAsk, extensionWilling, offerExtension, seasonPerf, pendingOffer, lastOffer, withdrawOffer, contractAdvice, sellAdvice } from '../game/scouting.ts';
 import { openBid, leavingOf, answerBid } from '../game/transfers.ts';
 import { registerScouting } from './scout-pages.ts';
@@ -1089,7 +1089,7 @@ export function registerGame(app: Hono) {
     const statusPill = isStagiaire(s, id) ? ' <span class="pill inv">🎓 stagiaire</span>' : pend ? ' <span class="pill req">⏳ bedenktijd</span>' : leave ? ` <span class="pill bad">↗ vertrekt na ${Y()}</span>` : bid ? (bid.fee ? ' <span class="pill inv">💰 bod van een grotere ploeg</span>' : ' <span class="pill req">👀 interesse van een andere ploeg</span>') : '';
     const devLog = mine ? s.db.prepare("SELECT date, average FROM rating_log WHERE rider_id = ? ORDER BY date").all(id) as any[] : [];
     const tabs: [string, string][] = [['algemeen', 'Algemeen'], ...(s.manual ? [['contract', 'Contract'] as [string, string]] : []), ['uitslagen', `Uitslagen (${res.length})`], ['programma', 'Programma'], ...(mine ? [['ontwikkeling', 'Ontwikkeling'] as [string, string]] : [])];
-    return c.html(gpage(r.name, s, `<h1>${flag(r.nation)} ${esc(r.name)}${statusPill}</h1><div class="sub">${(r.teamId === '_gestopt' ? '<span class="pill no">gestopt</span>' : tlink(r.teamId.startsWith('vrij') ? null : r.teamId, r.teamName))} · ${r.age} jaar${s.manual && !free ? ` · contract t/m ${row.contract_until}` : ''}</div>
+    return c.html(gpage(r.name, s, `<h1>${flag(r.nation)} ${esc(r.name)}${statusPill}</h1><div class="sub">${(r.teamId === '_gestopt' ? '<span class="pill no">gestopt</span>' : tlink(r.teamId.startsWith('vrij') ? null : r.teamId, r.teamName))} · ${r.age} jaar${s.manual && !free ? ` · contract t/m ${row.contract_until}` : ''}${(() => { const pm = pendingFor(s, r.id); if (!pm || r.teamId === s.focus) return ''; return pm.team_id === r.teamId ? ` · <span class="pill done">✍ verlengd t/m ${pm.until}</span>` : ` · <span class="pill inv">✍ ${NY()}: ${esc(s.teams.get(pm.team_id)?.name ?? '')}</span>`; })()}</div>
     <div class="tabs">${tabs.map(([k, l]) => `<a href="#${k}" data-tab="${k}">${l}</a>`).join('')}</div>
     <section class="tab" id="tab-algemeen">
     <div class="grid"><div class="card"><div class="muted">Vorm</div><div class="cta">${Math.round(form * 100)}</div><div class="muted">100 = normaal</div></div>

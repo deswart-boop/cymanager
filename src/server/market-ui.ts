@@ -8,7 +8,8 @@ import { salaryView } from '../game/scouting.ts';
 import { isScouted } from '../game/economy.ts';
 import { rng, hashSeed } from '../import/util.ts';
 import { offerBuy, offerNext, pendingOffer, TYPES, startProspectScout, capacity, riderRow } from '../game/scouting.ts';
-import { nextBlocked, nextFee, nextSalaryAsk, isIncoming, rosterNext, signsElsewhereOn } from '../game/market.ts';
+import { nextBlocked, nextFee, nextSalaryAsk, isIncoming, rosterNext, pendingFor } from '../game/market.ts';
+import { interest } from '../game/scouting.ts';
 import { salaryRoom, roomLine, trust, TRUST_NAME, requestBlocked, requestMore, REASONS, boardBlocks, satisfactionFactors } from '../game/board.ts';
 import { latestReport, reportFresh, RATING_NL } from '../game/reports.ts';
 import { goalProgress } from '../game/manager.ts';
@@ -56,18 +57,22 @@ export function marketBox(s: Season, id: number) {
   if (r.teamClass === 'FA') return '';
   const inc = isIncoming(s, id);
   if (inc) return `<div class="offerbox"><span class="pill start">➜ komt in ${NY()}</span> ${esc(r.name)} tekende op ${nl(inc.signed)} en komt per 1 januari ${NY()} naar jullie: ${eur(inc.salary)} per jaar t/m ${inc.until}${inc.fee ? `, afkoopsom ${eur(inc.fee)}` : ''}.</div>`;
+  const pm = pendingFor(s, id);
+  if (pm) return `<div class="offerbox"><span class="pill inv">✍ getekend</span> ${pm.team_id === r.teamId ? `${esc(r.name)} heeft verlengd bij ${esc(r.teamName)} t/m ${pm.until}.` : `${esc(r.name)} rijdt dit seizoen uit bij ${esc(r.teamName)} en heeft voor ${NY()} getekend bij <b>${esc(s.teams.get(pm.team_id)?.name ?? '')}</b> (t/m ${pm.until}).`} Hij is niet meer beschikbaar.</div>`;
   const pend = pendingOffer(s, id);
   if (pend) return '';
+  const it = interest(s, id);
+  const itLine = `<p style="margin-top:10px;font-size:13px">${it.level === 'ja' ? '🙂' : it.level === 'misschien' ? '😐' : '🙅'} <b>Interesse in jullie ploeg: ${it.level}</b> <span class="muted">– ${esc(it.why)}</span></p>`;
   const no = buyBlocked(s, id);
   const nb = nextBlocked(s, id);
-  if (no && !nb) return nextForm(s, id) + `<p class="muted" style="margin-top:6px;font-size:12px">Hem meteen overnemen kan niet: ${esc(no)}.</p>`;
-  if (no) return `<p class="muted" style="margin-top:10px">Overnemen: ${esc(no)}.${nb && s.date >= D('08-01') ? ` Voor ${NY()}: ${esc(nb)}.` : ''}</p>`;
+  if (no && !nb) return itLine + nextForm(s, id) + `<p class="muted" style="margin-top:6px;font-size:12px">Hem meteen overnemen kan niet: ${esc(no)}.</p>`;
+  if (no) return itLine + `<p class="muted" style="margin-top:10px">Overnemen: ${esc(no)}.${nb && s.date >= D('08-01') ? ` Voor ${NY()}: ${esc(nb)}.` : ''}</p>`;
   // voorinvullen met een schatting (exact pas na scouten)
   const R = rng(hashSeed(`${s.seed}-koopvoorstel-${id}`)); const exact = isScouted(s, id);
   const fee = Math.round(buyAsk(s, id) * (exact ? 1 : R.range(0.85, 1.15)) / 1000) * 1000;
   const sv = salaryView(s, id);
   const sal = exact ? buySalaryAsk(s, id) : Math.round(Math.max(buySalaryAsk(s, id) * R.range(0.88, 1.12), (sv.lo + sv.hi) / 2 * 0.6) / 500) * 500;
-  return `<form method="post" action="/spel/koop/${id}" class="f" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Overnemen${isReleased(s, id) ? ' (mag gratis weg)' : ''}:</b>
+  return itLine + `<form method="post" action="/spel/koop/${id}" class="f" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Overnemen${isReleased(s, id) ? ' (mag gratis weg)' : ''}:</b>
     <label>afkoopsom € <input type="number" name="som" step="1000" min="0" value="${fee}" style="width:100px"></label>
     <label>salaris € <input type="number" name="salaris" step="500" min="1000" value="${sal}" style="width:100px"> per jaar</label>
     <label>t/m <select name="tm"><option>${Y()}</option><option selected>${NY()}</option><option>${NY() + 1}</option></select></label>
@@ -82,7 +87,7 @@ function nextForm(s: Season, id: number) {
   const sal = Math.round(nextSalaryAsk(s, id) * (exact ? 1 : R.range(0.88, 1.12)) / 500) * 500;
   const feeV = fee ? Math.round(fee * (exact ? 1 : R.range(0.85, 1.15)) / 1000) * 1000 : 0;
   const expiring = (riderRow(s, id).contract_until ?? Y()) <= Y();
-  const on = expiring ? signsElsewhereOn(s, id) : null;
+  const on = expiring && s.date >= D('07-15');
   return `<form method="post" action="/spel/volgend/${id}" class="f" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Contract voor ${NY()}:</b>
     ${fee ? `<label>afkoopsom € <input type="number" name="som" step="1000" min="0" value="${feeV}" style="width:100px"></label>` : '<span class="pill start">geen afkoopsom (contract loopt af)</span><input type="hidden" name="som" value="0">'}
     <label>salaris € <input type="number" name="salaris" step="500" min="1000" value="${sal}" style="width:100px"> per jaar</label>

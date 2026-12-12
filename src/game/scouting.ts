@@ -10,6 +10,7 @@ import { marketValue, rosterCount, clauseFactor, decideBuy, buyBlocked, prospect
 import { boardBlocks } from './board.ts';
 import { makeReport, latestReport, reportFresh } from './reports.ts';
 import { Y, NY } from './year.ts';
+import { salaryRoom } from './board.ts';
 
 export const ROSTER_MAX = 16;   // UCI: Continental-ploegen maximaal 16 renners
 export const TYPES: Record<string, [string, string[]]> = {
@@ -123,12 +124,28 @@ export function askingSalary(s: Season, id: number) {
 }
 /** Wil een (vrije) renner naar jouw ploeg? Toppers en grote talenten willen niet naar een Continental-ploeg. */
 export function willing(s: Season, id: number): string | null {
-  const row = riderRow(s, id); const age = s.riders.get(id)?.age ?? 25;
-  const rep = teamReputation(s);
-  if (row.average >= 66 + rep * 2) return 'is te goed voor een Continental-ploeg en wacht op een aanbod van een grotere ploeg';
-  if (age <= 24 && row.potential >= 78 + rep * 2) return 'is een groot talent en wil naar een ProTeam of WorldTeam';
-  if (age >= 38) return 'stopt met koersen';
-  return null;
+  const i = interest(s, id); return i.level === 'nee' ? i.why : null;
+}
+
+/** v0.13.2 – staat deze renner open voor jouw ploeg? ja / misschien / nee, met de reden */
+export function interest(s: Season, id: number): { level: 'ja' | 'misschien' | 'nee'; why: string } {
+  const row = riderRow(s, id); const r = s.riders.get(id);
+  if (!row || !r) return { level: 'nee', why: 'onbekende renner' };
+  if (row.team_id === s.focus) return { level: 'ja', why: 'rijdt al voor jullie' };
+  const age = r.age; const rep = teamReputation(s);
+  if (age >= 38) return { level: 'nee', why: 'stopt met koersen' };
+  if (row.average >= 66 + rep * 2) return { level: 'nee', why: 'is te goed voor een Continental-ploeg met jullie aanzien en wacht op een grotere ploeg' };
+  if (age <= 24 && row.potential >= 78 + rep * 2) return { level: 'nee', why: 'is een groot talent en wil naar een ProTeam of WorldTeam' };
+  const pm = s.db.prepare('SELECT team_id FROM pending_moves WHERE rider_id = ?').get(id) as any;
+  if (pm) return { level: 'nee', why: pm.team_id === row.team_id ? `heeft al verlengd bij ${s.teams.get(pm.team_id)?.name}` : `heeft voor ${NY()} al getekend bij ${s.teams.get(pm.team_id)?.name}` };
+  const cls = r.teamClass;
+  if ((cls === 'WT' || cls === 'PRT') && age < 31 && row.average >= 56 + rep * 3) return { level: 'nee', why: 'rijdt liever bij een ProTeam of WorldTeam dan bij een Continental-ploeg' };
+  const year = row.team_id ? NY() : Y();
+  const room = salaryRoom(s, year).room;
+  const ask = askingSalary(s, id);
+  if (ask > Math.max(0, room) + 2000) return { level: 'misschien', why: `vraagt ± € ${(Math.round(ask / 500) * 500).toLocaleString('nl-NL')} per jaar; dat past nu niet in je salarisruimte voor ${year}` };
+  if (cls === 'WT' || cls === 'PRT') return { level: 'misschien', why: 'zou afzakken naar een Continental-ploeg; alleen bij een goed aanbod' };
+  return { level: 'ja', why: 'staat open voor een aanbod' };
 }
 
 function decideFree(s: Season, id: number, salary: number, until: number, clause?: number | null): { ok: boolean; msg: string; counter?: number } {

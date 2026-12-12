@@ -16,6 +16,7 @@ import type { RaceSpec } from './fit.ts';
 import { book, clearScoutCache } from './economy.ts';
 import { riderRow, askingSalary, willing, nlD, TYPES, ROSTER_MAX } from './scouting.ts';
 import { Y, NY, D } from './year.ts';
+import { salaryFor } from '../import/derive.ts';
 
 export const contiWindow = (): [string, string] => [D('06-01'), D('07-15')];
 export const directWindow = (): [string, string] => [D('08-01'), D('08-15')];
@@ -375,7 +376,7 @@ export function nextBlocked(s: Season, id: number): string | null {
   if (s.date < transferDate()) return 'contracten voor volgend seizoen mogen vanaf 1 augustus worden aangekondigd';
   if (isIncoming(s, id)) return `hij komt al naar jullie in ${NY()}`;
   const row = riderRow(s, id);
-  if ((row.contract_until ?? Y()) <= Y()) { const on = signsElsewhereOn(s, id); if (on && s.date >= on) return `hij heeft voor ${NY()} al bij een andere ploeg getekend`; }
+  const pm = pendingFor(s, id); if (pm) return pm.team_id === r.teamId ? `hij heeft al verlengd bij ${s.teams.get(pm.team_id)?.name}` : `hij heeft voor ${NY()} al getekend bij ${s.teams.get(pm.team_id)?.name}`;
   if (rosterNext(s) >= ROSTER_MAX) return `je selectie voor ${NY()} zit vol (maximaal ${ROSTER_MAX}, openstaande aanbiedingen meegeteld)`;
   return null;
 }
@@ -390,7 +391,7 @@ export function decideNext(s: Season, o: any): { ok: boolean; msg: string; count
   const r = s.riders.get(o.rider_id)!; const from = s.teams.get(r.teamId);
   const row = riderRow(s, o.rider_id);
   const expiring = (row.contract_until ?? Y()) <= Y();
-  if (expiring) { const on = signsElsewhereOn(s, o.rider_id); if (on && on <= s.date && on < o.made) return { ok: false, msg: `${r.name} had al bij een andere ploeg getekend` }; }
+  if (pendingFor(s, o.rider_id)) return { ok: false, msg: `${r.name} had al getekend voor ${NY()}` };
   const no = willing(s, o.rider_id); if (no) return { ok: false, msg: `${r.name} ${no}` };
   const R = rng(hashSeed(`${s.seed}-volgend-${o.id}`));
   if (!expiring) {
@@ -407,4 +408,43 @@ export function decideNext(s: Season, o: any): { ok: boolean; msg: string; count
   book(s.db, s.date, 'zaakwaarnemer', -o.salary * AGENT_PCT, `Zaakwaarnemer ${r.name} (5% van het eerste jaarsalaris)`);
   s.message('contract', `${r.name} tekent voor ${NY()}`, `${r.name} komt per 1 januari ${NY()} over van ${from?.name}${o.fee ? ` (afkoopsom ${eur(o.fee)})` : ' (geen afkoopsom: zijn contract loopt af)'}. Contract t/m ${o.until}, ${eur(o.salary)} per jaar. Tot die tijd rijdt hij voor ${from?.name}.`, `renner:${o.rider_id}`);
   return { ok: true, msg: `${r.name} tekent voor ${NY()}!` };
+}
+
+
+// ------------------------------------------------ v0.13.2: 'elders getekend' wordt echt vastgelegd
+/** Getekend voor volgend seizoen (nieuwe ploeg of verlenging bij de huidige), of null */
+export function pendingFor(s: Season, id: number): { team_id: string; salary: number; until: number } | null {
+  return (s.db.prepare('SELECT team_id, salary, until FROM pending_moves WHERE rider_id = ?').get(id) as any) ?? null;
+}
+const NEXT_MAX: Record<string, number> = { WT: 30, PRT: 26, CT: 16 };
+/** Dagelijks vanaf 1 augustus: renners met een aflopend contract (niet van jou) tekenen op hun tekendatum, bij hun ploeg of elders */
+export function elsewhereDaily(s: Season, d: string) {
+  if (d < transferDate()) return;
+  const rows = s.db.prepare(`SELECT r.id, r.team_id, r.average, r.birthdate, t.class cls FROM riders r JOIN teams t ON t.id = r.team_id
+    WHERE t.class IN ('WT', 'PRT', 'CT') AND r.contract_until IS NOT NULL AND r.contract_until <= ? AND r.team_id != ?
+      AND r.id NOT IN (SELECT rider_id FROM pending_moves) AND r.id NOT IN (SELECT rider_id FROM incoming) AND r.id NOT IN (SELECT rider_id FROM leaving)`).all(Y(), s.focus ?? '') as any[];
+  if (!rows.length) return;
+  let next = null as Map<string, number> | null;
+  const nextCount = () => next ??= new Map((s.db.prepare(`SELECT team_id, count(*) n FROM (SELECT team_id FROM riders WHERE contract_until >= ${NY()} AND team_id IS NOT NULL UNION ALL SELECT team_id FROM pending_moves) GROUP BY team_id`).all() as any[]).map(x => [x.team_id, x.n]));
+  const teamAvg = (id: string) => s.teams.get(id)?.strength || 50;
+  for (const r of rows) {
+    const on = signsElsewhereOn(s, r.id); if (!on || on > d) continue;
+    const R = rng(hashSeed(`${s.seed}-tekent-${r.id}-${Y()}`));
+    const age = s.riders.get(r.id)?.age ?? 27;
+    const mates = s.teams.get(r.team_id)?.riders.map(x => s.riders.get(x)?.avg ?? 0).sort((a, b) => b - a) ?? [];
+    const median = mates[Math.floor(mates.length / 2)] ?? r.average;
+    const stay = R.next() < (age >= 34 ? 0.3 : r.average >= median - 4 ? 0.6 : 0.35);
+    let team = r.team_id as string;
+    if (!stay) {
+      const want = r.average >= 64 ? ['WT', 'PRT'] : r.average >= 52 ? ['PRT', 'CT', 'WT'] : ['CT'];
+      const cand = [...s.teams.values()].filter(t => want.includes(t.class) && t.id !== r.team_id && t.id !== s.focus && (nextCount().get(t.id) ?? 0) < (NEXT_MAX[t.class] ?? 16))
+        .map(t => ({ t, w: Math.exp(-Math.abs(teamAvg(t.id) - r.average) / 6) * R.range(0.5, 1.5) * (t.class === want[0] ? 1.5 : 1) })).sort((a, b) => b.w - a.w);
+      if (cand.length) team = cand[0].t.id;
+    }
+    const cls = s.teams.get(team)?.class ?? r.cls;
+    s.db.prepare('INSERT OR REPLACE INTO pending_moves (rider_id, team_id, salary, until) VALUES (?, ?, ?, ?)').run(r.id, team, salaryFor(r.average, cls === 'WT' || cls === 'PRT' ? cls : 'CT', R, age), NY() + R.int(0, 2));
+    if (next) next.set(team, (next.get(team) ?? 0) + 1);
+    if (s.db.prepare('SELECT 1 FROM shortlist WHERE rider_id = ?').get(r.id))
+      s.message('scouting', `${s.riders.get(r.id)?.name} ${team === r.team_id ? 'verlengt bij ' + s.teams.get(team)?.name : 'tekent voor ' + NY() + ' bij ' + s.teams.get(team)?.name}`, `Een renner van je volglijst heeft voor ${NY()} getekend. Hij is niet meer beschikbaar.`, `renner:${r.id}`);
+  }
 }
