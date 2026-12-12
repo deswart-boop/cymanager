@@ -1,5 +1,12 @@
 # Wat is nieuw
 
+## 0.12.1
+- Overal doorklikken: namen van renners en ploegen zijn op alle spelpagina's klikbaar, ook in lopende tekst (koersverslagen, La Gazzetta, Postvak, maandrapport, seizoensrapport)
+- Voorpagina: het ploegblok heeft geen kopregel meer (naam, klasse, budget); het kleurige logo staat nu in de bovenbalk naast de ploegnaam
+- Interesse in een renner met aflopend contract is geen "bod van € 0" meer: "X wil hem voor 2028. Verleng je niet vóór …, dan tekent hij daar", met knoppen Laat gaan / Verlengen
+- Advies van de ploegleider zegt waar het over gaat (Verlengen / Niet verlengen / Laat hem gaan). Bij een echt bod een eigen verkoopadvies: bod tegenover marktwaarde en hoe belangrijk de renner is (ook in het Postvak)
+- Staf: tabbladen Mijn staf · Delegeren · Staf zoeken; het blok Trainingskampen is weg (staat op Training)
+
 ## 0.12.0
 - **Eigen ploeg oprichten** (nieuw spel): kies naam, regio in Italië en kleur. Je start op 1 januari 2027 met 4 jonge renners uit je regio en kiest een startpakket (hoofdsponsor, budget en doelen: veilig, midden of ambitieus). Vóór 31 januari moet je minimaal 8 renners hebben (vrije renners op de transfermarkt, ook uit je regio); tot dan kun je je nergens aanmelden. Lukt het niet, dan vult het bestuur aan (kost tevredenheid). Nieuwe ploeg = weinig aanzien
 - **Training** in het menu links: tabbladen Overzicht (vorm, vermoeidheid, koersdagen, blok, volgend doel, aandachtspunten), Plan (trainingsblokken per renner of groep: rust, basis, intensief, hoogtestage, specifiek, taper; 10-wekenschema en vormcurve; "plan naar doel" zet de blokken voor een doelkoers), Focus (per renner of in één keer), Trainingskampen (verhuisd van Staf) en Ontwikkeling. Trainingsplan is te delegeren aan de trainer

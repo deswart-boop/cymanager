@@ -154,7 +154,7 @@ export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
     const s = need(c); if (!s) return c.redirect('/spel');
     const own = teamStaff(s.db, s.focus!);
     const rol = (c.req.query('rol') ?? '') as Role | '';
-    const tab = c.req.query('tab') === 'zoeken' || rol ? 'zoeken' : 'mijn';
+    const tab = c.req.query('tab') === 'zoeken' || rol ? 'zoeken' : c.req.query('tab') === 'delegeren' ? 'delegeren' : 'mijn';
     const market = s.db.prepare(`SELECT * FROM staff WHERE team_id IS NULL ${rol ? 'AND role = ?' : ''} ORDER BY quality DESC LIMIT 60`).all(...(rol ? [rol] : [])) as any[];
     const rep = teamReputation(s);
     const staffPay = own.reduce((a, x) => a + x.salary, 0);
@@ -163,17 +163,17 @@ export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
     const myRiders = s.teams.get(s.focus!)!.riders.map(id => s.riders.get(id)!).sort((a, b) => b.avg - a.avg);
     const qcell = (q: number) => `<td class="num ${q >= 75 ? 'r5' : q >= 60 ? 'r4' : q >= 40 ? 'r3' : 'r2'}">${q}</td>`;
     return c.html(gpage('Staf', s, `<h1>Staf</h1><div class="sub">${own.length} stafleden · salarissen ${eur(staffPay)} per jaar · aanzien van de ploeg: ${['bescheiden', 'groeiend', 'gevestigd'][rep]}</div>
-    <div class="tabs"><a href="/spel/staf" class="${tab === 'mijn' ? 'on' : ''}">Mijn staf</a><a href="/spel/staf?tab=zoeken" class="${tab === 'zoeken' ? 'on' : ''}">Staf zoeken</a></div>
+    <div class="tabs"><a href="/spel/staf" class="${tab === 'mijn' ? 'on' : ''}">Mijn staf</a><a href="/spel/staf?tab=delegeren" class="${tab === 'delegeren' ? 'on' : ''}">Delegeren</a><a href="/spel/staf?tab=zoeken" class="${tab === 'zoeken' ? 'on' : ''}">Staf zoeken</a></div>
     <div class="dash">
       ${tab === 'mijn' ? `<div class="card c12"><h3>Jouw staf</h3><table><tr><th>Naam</th><th>T/m</th><th class="num">Salaris</th><th>Rol</th><th class="num">Kwal.</th><th>Specialisatie</th><th></th></tr>
         ${own.map(x => `<tr><td>${flag(x.nation)} ${esc(x.name)} <span class="muted">${x.age}</span></td><td style="white-space:nowrap" data-v="${x.until}">${staffContractCell(s, x)}</td><td class="num">${eur(x.salary)}</td><td>${ROLE_NL[x.role as Role]}${x.parttime ? ' <span class="pill no" title="Parttime: bij ongeveer de helft van de koersen aanwezig, buiten koersen ±60% van het effect">parttime</span>' : ''}</td>${qcell(x.quality)}<td class="muted">${esc(x.spec)}</td>
           <td><form method="post" action="/spel/staf/ontslaan/${x.id}" onsubmit="return confirm('${esc(x.name)} ontslaan? Dit kost 3 maanden salaris.')"><button title="Ontslaan" style="background:transparent;border:1px solid #ff7a7a;color:#ff7a7a;padding:2px 8px">✕</button></form></td></tr>`).join('')}</table>
         <h3 style="margin-top:16px">Wat doen ze?</h3><table>${roles.map(r => { const q = staffQ(s, r); return `<tr><td>${ROLE_NL[r]}</td><td class="muted" style="white-space:normal;font-size:12px">${ROLE_EFFECT[r]}</td><td>${q ? `<span class="ok">✓ ${q}</span>` : '<span class="warn">ontbreekt</span>'}</td></tr>`; }).join('')}</table>
         <p class="muted" style="font-size:12px">Scout: ratings van renners van andere ploegen zie je nu met een marge van ±${scoutWidth(staffQ(s, 'scout'))}.</p></div>
-      <div class="card c6"><h3>Delegeren</h3><form method="post" action="/spel/delegeren">${DELEG.map(([k, l, help]) => { const m = delegationMode(s.db, k);
+      ` : tab === 'delegeren' ? `<div class="card c8"><h3>Delegeren</h3><p class="muted" style="font-size:13px">Per taak: <b>zelf</b> (jij beslist), <b>voorstel</b> (je staf doet een voorstel, jij keurt goed) of <b>automatisch</b> (je staf regelt het).</p><form method="post" action="/spel/delegeren">${DELEG.map(([k, l, help]) => { const m = delegationMode(s.db, k);
           return `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center"><b>${l}</b><select name="${k}">${['zelf', 'voorstel', 'automatisch'].map(o => `<option${o === m ? ' selected' : ''}>${o}</option>`).join('')}</select></div><div class="muted" style="font-size:12px">${help}</div></div>`; }).join('')}
         <p class="muted" style="font-size:12px">Rennerscontracten, staf zoeken en uitnodigingen beantwoorden doe je altijd zelf.</p><button>Opslaan</button></form>
-        </div><div class="card c6"><h3>Trainingskampen</h3><p class="muted">Trainingskampen, het trainingsplan en de focus per renner regel je op de pagina <a href="/spel/training">Training</a>.</p></div>
+        </div>
       ` : `<div class="card c12"><h3>Stafmarkt <span><a href="/spel/staf?tab=zoeken"${!rol ? ' style="color:var(--gold)"' : ''}>alle</a>${roles.map(r => ` · <a href="/spel/staf?rol=${r}"${r === rol ? ' style="color:var(--gold)"' : ''}>${ROLE_NL[r]}</a>`).join('')}</span></h3>
         <table><tr><th>Naam</th><th>Rol</th><th class="num">Kwal.</th><th>Specialisatie</th><th class="num">Lft</th><th class="num">Salaris/jaar</th><th></th></tr>
         ${market.map(x => `<tr><td>${flag(x.nation)} ${esc(x.name)}</td><td>${ROLE_NL[x.role as Role]}</td>${qcell(x.quality)}<td class="muted">${esc(x.spec)}</td><td class="num">${x.age}</td><td class="num">${eur(x.salary)}</td>
@@ -188,7 +188,7 @@ export function registerEconomy(app: Hono, { getSeason, gpage, nlDate }: Ctx) {
     const s = need(c); if (!s) return c.redirect('/spel');
     const f = await c.req.parseBody();
     for (const [k] of DELEG) if (['zelf', 'voorstel', 'automatisch'].includes(String(f[k]))) s.db.prepare('INSERT OR REPLACE INTO delegation (task, mode) VALUES (?, ?)').run(k, String(f[k]));
-    return c.redirect('/spel/staf?m=' + encodeURIComponent('Delegatie opgeslagen.'));
+    return c.redirect('/spel/staf?tab=delegeren&m=' + encodeURIComponent('Delegatie opgeslagen.'));
   });
   app.post('/spel/kamp', async c => {
     const s = need(c); if (!s) return c.redirect('/spel');

@@ -6,7 +6,7 @@ import type { Season } from './season.ts';
 import { staffQ, scoutWidth, isScouted, clearScoutCache, teamReputation, scoutView } from './economy.ts';
 import { countryName } from './world.ts';
 import { book } from './economy.ts';
-import { rosterCount, clauseFactor, decideBuy, buyBlocked, prospectTip, AGENT_PCT, nextBlocked, nextSalaryAsk, decideNext } from './market.ts';
+import { marketValue, rosterCount, clauseFactor, decideBuy, buyBlocked, prospectTip, AGENT_PCT, nextBlocked, nextSalaryAsk, decideNext } from './market.ts';
 import { boardBlocks } from './board.ts';
 import { makeReport, latestReport, reportFresh } from './reports.ts';
 
@@ -257,7 +257,7 @@ export function decideOffers(s: Season, date: string) {
 // ------------------------------------------------ advies van de staf bij contracten
 const TYPE_OF = (row: any) => Object.entries(TYPES).map(([k, [l, keys]]) => ({ k, l, v: Math.max(...keys.map(x => row[x])) })).sort((a, b) => b.v - a.v)[0];
 /** Advies van ploegleider (eigen renner) of scout (vrije renner) */
-export function contractAdvice(s: Season, id: number): { who: string; text: string; offer: number | null } | null {
+export function contractAdvice(s: Season, id: number): { who: string; text: string; offer: number | null; verdict?: 'ja' | 'twijfel' | 'nee'; parts?: string[] } | null {
   if (!s.manual || !s.focus) return null;
   const row = riderRow(s, id); const r = s.riders.get(id); if (!row || !r) return null;
   const mine = row.team_id === s.focus;
@@ -294,9 +294,34 @@ export function contractAdvice(s: Season, id: number): { who: string; text: stri
   if (!mine && room < ask) { parts.push(room <= 0 ? 'het rennersbudget van het bestuur is al op' : `het rennersbudget raakt op (nog € ${Math.round(room).toLocaleString('nl-NL')} ruimte)`); verdict = verdict === 'ja' ? 'twijfel' : 'nee'; }
   const unsure = !mine && !isScouted(s, id) && sv.hi - sv.lo > 10 ? ' Ik ken hem nog niet goed; laat hem eerst scouten.' : '';
   const offer = verdict === 'nee' ? null : Math.round(ask * (verdict === 'twijfel' ? 0.97 : 1) / 500) * 500;
-  const head = verdict === 'ja' ? `Doen. Bied ± € ${offer!.toLocaleString('nl-NL')}${mine ? ` t/m ${until}` : ''}` : verdict === 'twijfel' ? `Twijfelgeval. Als je het doet: ± € ${offer!.toLocaleString('nl-NL')}, niet meer` : 'Niet doen';
-  return { who, text: `${head}: ${parts.join('; ') || 'past prima in de ploeg'}.${unsure}`, offer };
+  const doIt = mine ? 'Verlengen' : 'Tekenen', dont = mine ? 'Niet verlengen' : 'Niet tekenen';
+  const head = verdict === 'ja' ? `${doIt}. Bied ± € ${offer!.toLocaleString('nl-NL')}${mine ? ` t/m ${until}` : ''}` : verdict === 'twijfel' ? `Twijfelgeval (${doIt.toLowerCase()}). Als je het doet: ± € ${offer!.toLocaleString('nl-NL')}, niet meer` : dont;
+  return { who, text: `${head}: ${parts.join('; ') || 'past prima in de ploeg'}.${unsure}`, offer, verdict, parts };
 }
 
 const MAANDEN = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 export const nlD = (d: string) => `${+d.slice(8)} ${MAANDEN[+d.slice(5, 7) - 1]}`;
+
+/** v0.12.1 – advies bij een bod of bij interesse in een renner met aflopend contract. */
+export function sellAdvice(s: Season, bid: { rider_id: number; fee: number; team_id: string }): { who: string; text: string } | null {
+  const a = contractAdvice(s, bid.rider_id); if (!a) return null;
+  const parts = a.parts ?? [];
+  const why = parts.length ? `: ${parts.join('; ')}` : '';
+  if (!bid.fee) {
+    const text = a.verdict === 'nee' ? `Laat hem gaan${why}.` : a.verdict === 'ja' ? `Verlengen, anders zijn we hem kwijt${why}. Bied ± € ${a.offer!.toLocaleString('nl-NL')}.` : `Twijfelgeval${why}. Verleng alleen als hij in je plannen past (± € ${a.offer!.toLocaleString('nl-NL')}).`;
+    return { who: a.who, text };
+  }
+  const value = marketValue(s, bid.rider_id);
+  const ratio = value ? bid.fee / value : 2;
+  const team = s.teams.get(s.focus!)!;
+  const rank = [...team.riders].map(x => s.riders.get(x)!).sort((x, y) => y.avg - x.avg).findIndex(x => x.id === bid.rider_id) + 1;
+  const key = rank > 0 && rank <= 3;
+  const vs = `het bod is ${ratio >= 1.05 ? `${Math.round((ratio - 1) * 100)}% boven` : ratio <= 0.95 ? `${Math.round((1 - ratio) * 100)}% onder` : 'ongeveer gelijk aan'} zijn marktwaarde`;
+  const role = key ? (rank === 1 ? 'hij is onze beste renner' : 'hij is een van onze drie beste renners') : a.verdict === 'nee' ? 'we kunnen hem missen' : '';
+  let head: string;
+  if (ratio < 0.9) head = 'Weigeren';
+  else if (key && ratio < 1.6) head = 'Niet verkopen';
+  else if (ratio >= 1.25 || a.verdict === 'nee') head = 'Verkopen';
+  else head = 'Twijfelgeval';
+  return { who: a.who, text: `${head}: ${[vs, role].filter(Boolean).join('; ')}.` };
+}

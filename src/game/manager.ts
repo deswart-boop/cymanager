@@ -268,7 +268,7 @@ export function pendingDecisions(s: Season) {
     out.push({ kind: 'sponsor', raceId: String(o.id), title: `Sponsoraanbod ${o.brand}`, due: o.expires });
   if ((s.db.prepare("SELECT mode FROM delegation WHERE task = 'contracten'").get() as any)?.mode !== 'automatisch') {
     for (const b of s.db.prepare("SELECT * FROM transfer_bids WHERE status = 'open'").all() as any[])
-      out.push({ kind: 'renner', raceId: String(b.rider_id), title: b.fee ? `Bod op ${s.riders.get(b.rider_id)?.name}` : `${s.riders.get(b.rider_id)?.name}: contract loopt af`, due: b.expires });
+      out.push({ kind: 'renner', raceId: String(b.rider_id), title: b.fee ? `Bod op ${s.riders.get(b.rider_id)?.name}` : `${s.riders.get(b.rider_id)?.name}: interesse van ${s.teams.get(b.team_id)?.name}`, due: b.expires });
     for (const q of s.db.prepare("SELECT * FROM stage_away WHERE status = 'gevraagd'").all() as any[])
       out.push({ kind: 'renner', raceId: String(q.rider_id), title: `Stageverzoek ${s.riders.get(q.rider_id)?.name}`, due: addDays(q.asked, 7) });
   }

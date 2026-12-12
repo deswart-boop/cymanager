@@ -93,7 +93,8 @@ export function answerBid(s: Season, bidId: number, sell: boolean, forced = fals
   if (sell) {
     s.db.prepare("UPDATE transfer_bids SET status = 'verkocht' WHERE id = ?").run(bidId);
     s.db.prepare('DELETE FROM contract_next WHERE rider_id = ?').run(b.rider_id);
-    book(s.db, s.date, 'transfer', b.fee, `Afkoopsom ${r?.name} (naar ${team?.name})`);
+    if (b.fee) book(s.db, s.date, 'transfer', b.fee, `Afkoopsom ${r?.name} (naar ${team?.name})`);
+    else s.message('transfer', `${r?.name} tekent voor ${s.date.slice(0, 4) === '2027' ? 2028 : +s.date.slice(0, 4) + 1} bij ${team?.name}`, `Je liet hem gaan. Hij rijdt het seizoen bij jullie uit en vertrekt daarna.`, `renner:${b.rider_id}`);
     trainingComp(s, b.rider_id, b.team_id);
     if (b.direct) {
       const row = riderRow(s, b.rider_id);
