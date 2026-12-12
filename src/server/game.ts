@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import { autolink } from './autolink.ts';
+import { registerAnalysis } from './analysis-page.ts';
 import { takeJob, jobReason, managerOffer, answerManagerOffer, contractOf } from '../game/career.ts';
 import { ownTeam, foundingPackages, acceptFounding, IT_REGIONS, FOUND_MIN, registrationBlock } from '../game/founding.ts';
 import { DatabaseSync } from 'node:sqlite';
@@ -76,12 +77,12 @@ const reqLabel = (req: any) => {
 };
 
 const CSS = `<style>
-.dash{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}.dash>.card{position:relative;overflow:hidden}
+.dash{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}.dash>.card{position:relative;overflow:hidden}
 .c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c3{grid-column:span 3}.c12{grid-column:span 12}
 @media(max-width:900px){.dash>.card{grid-column:span 12}}
-.card h3{margin:0 0 10px;font-size:15px;display:flex;justify-content:space-between;align-items:center}.card h3 a{color:var(--mut);text-decoration:none;font-weight:400;font-size:13px}
-.huge{font-size:56px;font-weight:800;color:var(--gold);line-height:1;text-shadow:0 0 24px #f2c14e44}.kpis{display:flex;gap:0;margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
-.kpis div{flex:1;padding-right:12px;border-right:1px solid var(--line);margin-right:12px}.kpis div:last-child{border:0}.kpis b{font-size:22px;display:block}
+.card h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center}.card h3 a{color:var(--mut);text-decoration:none;font-weight:400;font-size:13px}
+.huge{font-size:44px;font-weight:800;color:var(--gold);line-height:1;text-shadow:0 0 24px #f2c14e44}.kpis{display:flex;gap:0;margin-top:2px}
+.kpis div{flex:1;padding-right:12px;border-right:1px solid var(--line);margin-right:12px}.kpis div:last-child{border:0}.kpis b{font-size:20px;display:block;white-space:nowrap}.kpis span{font-size:12px}
 .act{border:1px solid #6b5a2a;background:#2a2410;border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .act .t{color:#f2c14e}.act small{color:var(--mut)}.list{margin:0;padding:0;list-style:none}.list li{padding:7px 0;border-bottom:1px solid var(--line)}.list li:last-child{border:0}
 .list .m{color:var(--mut);font-size:12px}.news li b{display:block;font-size:14px}.goal{margin-bottom:9px}.bar{height:7px;border-radius:4px;background:#1d3138;margin-top:4px}
@@ -98,7 +99,7 @@ a.al{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;te
 .side .cnt{margin-left:auto;min-width:22px;padding:1px 6px;border-radius:99px;background:var(--gold);color:#2a2410;font-size:11px;font-weight:700;text-align:center;line-height:16px}
 .side .ico .cnt{display:none;position:absolute;top:-7px;right:-10px;min-width:0;padding:0 4px;font-size:10px;line-height:14px}.app.collapsed .side .ico .cnt{display:block}.app.collapsed .side a>.cnt{display:none}.side .tog{text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:8px 8px 0 0;margin-bottom:6px;padding-bottom:10px;font:inherit;font-weight:400;color:var(--mut);cursor:pointer}
 .side .ver{font-size:12px;color:var(--mut)!important;border-top:1px solid var(--line);border-radius:0;margin-top:6px;padding-top:10px}.side .today .short{display:none}.app{transition:grid-template-columns .15s}
-.app.collapsed .side{width:64px}.app.collapsed .lbl{display:none}.app.collapsed .side{padding:10px 6px}.app.collapsed .side a,.app.collapsed .side .tog{justify-content:center;padding:8px 0}
+.ms{position:relative}.ms summary{list-style:none;cursor:pointer;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}.ms summary::-webkit-details-marker{display:none}.ms summary::after{content:' ▾';color:var(--mut)}.ms[open] summary{border-color:var(--gold)}.msbox{position:absolute;z-index:30;top:calc(100% + 4px);left:0;min-width:220px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;box-shadow:0 8px 24px #0006}.msbox label{display:flex;gap:6px;align-items:center;padding:3px 0;white-space:nowrap;cursor:pointer}.app .card{padding:12px 14px}.app th,.app td{padding:5px 9px}.app h2{margin:20px 0 8px}.app .list li{padding:5px 0}.card.compact{overflow-x:auto}.compact td.muted{white-space:normal}.compact th,.compact td{padding:3px 6px!important;font-size:13px}.compact th{font-size:11px}.compact table{font-size:13px}.gz{columns:2 520px;column-gap:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 12px}.gzl .gzi:last-child{border:0}.gzi{display:flex;gap:10px;padding:4px 0;border-bottom:1px solid var(--line);break-inside:avoid;font-size:13px}.gzi .m{color:var(--mut);min-width:46px;font-size:12px}.app.collapsed .side{width:64px}.side{overflow-x:hidden;scrollbar-width:thin}.app.collapsed .side{scrollbar-width:none}.app.collapsed .side::-webkit-scrollbar{display:none}.app.collapsed .lbl{display:none}.app.collapsed .side{padding:10px 6px}.app.collapsed .side a,.app.collapsed .side .tog{justify-content:center;padding:8px 0}
 .app.collapsed .side .tog .ico{transform:scaleX(-1)}.app.collapsed .side .today{padding:4px 0 8px;text-align:center;font-size:11px}.app.collapsed .side .today .short{display:inline;width:auto}
 @media(max-width:900px){main:has(.app),main:has(.app.collapsed){padding-left:16px}.side{position:static;width:auto!important;flex-direction:row;flex-wrap:wrap;margin-bottom:14px;border:1px solid var(--line);border-radius:12px}}
 tr.unread a.msg{font-weight:700;color:var(--txt)}tr.readmsg a.msg{font-weight:400;color:var(--mut)}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--gold)}
@@ -168,6 +169,7 @@ const PROF = (st: any) => st.kind === 'road' ? `${'▲'.repeat(st.profile)} ${PR
 export function registerGame(app: Hono) {
   registerMarket(app, () => getSeason());
   registerTraining(app, () => getSeason(), (t, s, b, f) => gpage(t, s, b, f));
+  registerAnalysis(app, { getSeason: () => getSeason(), gpage: (t, s, b, f) => gpage(t, s, b, f) });
   const rlink = (id: number, name: string, nation?: string | null) => `${flag(nation)} <a href="/spel/renner/${id}">${esc(name)}</a>`;
   const tlink = (id: string | null, name: string | null) => id ? `<a href="/spel/ploeg/${esc(id)}">${esc(name)}</a>` : '<span class="muted">vrij</span>';
   const unreadN = (s: Season) => (s.db.prepare('SELECT count(*) n FROM messages WHERE read = 0').get() as any).n as number;
@@ -190,7 +192,7 @@ export function registerGame(app: Hono) {
     ['/spel/bestuur', '🎯 Bestuur', 'Contract en doelen van het bestuur', true], ['/spel/financien', '💶 Financiën', 'Kas, inkomsten, uitgaven en grootboek', true],
     ['/spel/sponsors', '🤝 Sponsors', 'Huidige sponsors en nieuwe aanbiedingen', true], ['/spel/staf', '👥 Staf', 'Staf, stafmarkt, delegeren en trainingskampen', true],
     ['/spel/training', '🏋️ Training', 'Trainingsplan, focus, kampen en ontwikkeling', true], ['/spel/scouting', '🔭 Scouting', 'Scoutopdrachten, shortlist en vrije renners', true],
-    ['/spel/rapport', '📊 Seizoen', 'Seizoensoverzicht van de hele wielerwereld', false], ['/spel/opslaan', '💾 Opslaan', 'Opslagmomenten maken en laden, nieuw spel', false],
+    ['/spel/analyse', '📈 Analyse', 'In welke koersen scoort je ploeg goed (terrein, finish, klasse, land, per renner)', true], ['/spel/rapport', '📊 Seizoen', 'Seizoensoverzicht van de hele wielerwereld', false],
   ];
   let upd = false;
   const checkUpd = () => latestVersion().then(v => { upd = v.newer; }).catch(() => {});
@@ -257,6 +259,13 @@ export function registerGame(app: Hono) {
       <form method="post" action="/spel/oprichting/${p.key}" style="margin-top:12px"><button class="cta">Kies dit pakket</button></form></div>`).join('')}</div>`);
   }
 
+  /** v0.13.1: startlijstkwaliteit als tabelcel (verwacht zodra de deelnemers bekend zijn) */
+  function veldCell(s: Season, raceId: string, status: string) {
+    if (!(s.entries.get(raceId)?.size) || status === 'geannuleerd') return '<td class="num muted">–</td>';
+    const q = quality(s, raceId); const pct = qualityPercentile(s, raceId);
+    return `<td class="num" data-v="${q.score}" title="${q.expected ? 'Verwacht' : 'Echte startlijst'}: ${q.n} renners${pct != null ? `, sterker dan ${pct}% van de ${esc(s.specById.get(raceId)!.race.class)}-koersen` : ''}">${q.expected ? '<span class="muted">±</span>' : ''}${q.score}${pct != null ? ` <span class="muted" style="font-size:11px">${pct}%</span>` : ''}</td>`;
+  }
+
   /** v0.13: loopbaan per seizoen (archief + lopend seizoen) */
   function careerTable(s: Season, id: number) {
     const has = (t: string) => !!s.db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t);
@@ -312,29 +321,28 @@ export function registerGame(app: Hono) {
       const gc = s.db.prepare(`SELECT c.rank, c.rider_id FROM classifications c JOIN startlist sl ON sl.race_id = c.race_id AND sl.rider_id = c.rider_id WHERE c.race_id = ? AND c.kind = 'gc' AND sl.team_id = ? ORDER BY c.rank LIMIT 1`).get(last.id, t.id) as any;
       const best = gc ?? s.db.prepare(`SELECT x.rank, x.rider_id FROM results x JOIN startlist sl ON sl.race_id = x.race_id AND sl.rider_id = x.rider_id WHERE x.race_id = ? AND sl.team_id = ? AND x.rank > 0 ORDER BY x.stage_no DESC, x.rank LIMIT 1`).get(last.id, t.id) as any;
       const r = best ? s.riders.get(best.rider_id)! : null;
-      lastHtml = `<div class="muted">${esc(last.name)} · ${nlDate(last.end_date)}</div>${r ? `<div style="display:flex;align-items:baseline;gap:14px;margin-top:8px"><span class="huge" style="font-size:44px">${best.rank}e</span><div>${rlink(r.id, r.name, r.nation)}<div class="muted">beste renner${gc ? ' (klassement)' : ''}</div></div></div>` : '<p>Geen renner aangekomen.</p>'}
+      lastHtml = `<div class="muted">${esc(last.name)} · ${nlDate(last.end_date)}</div>${r ? `<div style="display:flex;align-items:baseline;gap:14px;margin-top:8px"><span class="huge" style="font-size:32px">${best.rank}e</span><div>${rlink(r.id, r.name, r.nation)}<div class="muted">beste renner${gc ? ' (klassement)' : ''}</div></div></div>` : '<p>Geen renner aangekomen.</p>'}
         ${(() => { const up = s.db.prepare('SELECT u.rider_id, u.points FROM uci_points u WHERE u.race_id = ? AND u.team_id = ? ORDER BY u.points DESC').all(last.id, t.id) as any[]; const tot = up.reduce((a, x) => a + x.points, 0);
           return `<p><b class="${tot ? 'ok' : 'muted'}">+${tot} UCI-punten</b>${up.length ? ` <span class="muted" style="font-size:12px">(${up.map(x => `${esc(s.riders.get(x.rider_id)?.short ?? '')} ${x.points}`).join(', ')})</span>` : ''}</p>`; })()}
         <p><a href="/spel/koers/${esc(last.id)}">Verslag en uitslag →</a></p>`;
     }
-    const msgs = s.db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT 5').all() as any[];
-    const news = gazzetta(s, 5);
+    const msgs = s.db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT 8').all() as any[];
+    const news = gazzetta(s, 8);
     const goals: Goal[] = k?.goals ?? [];
     return `<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap"><h1 style="margin-bottom:6px">Buongiorno, ${esc(gameKey(s, 'manager') ?? 'manager')}</h1></div>
     <div class="dash">
       <div class="card c7"><h3>Seizoen ${s.date.slice(0, 4)}</h3>
-        <div style="display:flex;align-items:baseline;gap:12px;margin-top:4px"><span class="huge">${pts}</span><span class="muted">UCI-punten dit seizoen</span></div>
-        <div class="kpis"><div><b>${itaPos}e</b><span class="muted">Italiaanse CT-ploegen</span></div><div><b>${wins}</b><span class="muted">overwinningen</span></div><div><b style="color:${balance(s.db) < 0 ? '#ff7a7a' : 'inherit'}"><a href="/spel/financien" style="color:inherit;text-decoration:none">${eur(balance(s.db))}</a></b><span class="muted">in kas</span></div><div><b><a href="/spel/bestuur#aanzien" style="color:inherit;text-decoration:none">${reputation(s).score}</a></b><span class="muted">aanzien</span></div><div><b>${(s.db.prepare("SELECT count(*) n FROM entries WHERE team_id = ?").get(t.id) as any).n}</b><span class="muted">koersen ingeschreven</span></div></div></div>
+        <div class="kpis"><div><b style="color:var(--gold)">${pts}</b><span class="muted">UCI-punten</span></div><div><b>${itaPos}e</b><span class="muted">in Italië (CT)</span></div><div><b>${wins}</b><span class="muted">overwinningen</span></div><div><b style="color:${balance(s.db) < 0 ? '#ff7a7a' : 'inherit'}"><a href="/spel/financien" style="color:inherit;text-decoration:none">${eur(balance(s.db))}</a></b><span class="muted">in kas</span></div><div><b><a href="/spel/bestuur#aanzien" style="color:inherit;text-decoration:none">${reputation(s).score}</a></b><span class="muted">aanzien</span></div><div><b>${(s.db.prepare("SELECT count(*) n FROM entries WHERE team_id = ?").get(t.id) as any).n}</b><span class="muted">koersen</span></div></div></div>
       <div class="card c5"><h3>Actie nodig</h3>${decisions.length ? decisions.slice(0, 4).map(d => `<div class="act"><div><div class="t">${esc(d.title)}</div><small>${d.kind === 'selectie' ? 'start' : 'reageren vóór'} ${nlDate(d.due)}</small></div>
         <a class="btn" href="${d.kind === 'bestuur' ? '/spel/bestuur' : d.kind === 'uitnodiging' ? '/spel/postvak' : d.kind === 'sponsor' ? '/spel/sponsors#aanbod' : d.kind === 'renner' ? `/spel/renner/${esc(d.raceId)}?tab=contract` : '/spel/selectie/' + esc(d.raceId)}">${d.kind === 'selectie' ? 'Kies selectie' : 'Bekijk'}</a></div>`).join('') : '<p class="muted">Niets dringends. Meld je via de <a href="/spel/kalender">kalender</a> aan voor koersen.</p>'}</div>
       <div class="card c4"><h3>Volgende koers <a href="/spel/kalender">kalender →</a></h3>${next ? `<div style="font-size:18px;font-weight:700"><a href="/spel/koers/${esc(next.id)}" style="color:var(--txt)">${flag(next.country)} ${esc(next.name)}</a></div>
-        <div class="muted">${esc(next.class)} · ${range(next.start_date, next.end_date)}</div><p>${nextPlan?.by === 'speler' ? `<span class="ok">✓ selectie gekozen</span> · ${esc(TACTICS[nextPlan.tactic as Tactic])}` : '<span class="warn">Nog geen selectie</span>'}</p>
+        <div class="muted">${esc(next.class)} · ${range(next.start_date, next.end_date)}${(() => { if (!s.entries.get(next.id)?.size) return ''; const q = quality(s, next.id); const pct = qualityPercentile(s, next.id); return ` · veld ${q.expected ? '±' : ''}${q.score}${pct != null ? ` (sterker dan ${pct}% van de ${esc(next.class)}-koersen)` : ''}`; })()}</div><p>${nextPlan?.by === 'speler' ? `<span class="ok">✓ selectie gekozen</span> · ${esc(TACTICS[nextPlan.tactic as Tactic])}` : '<span class="warn">Nog geen selectie</span>'}</p>
         <a class="btn" href="/spel/selectie/${esc(next.id)}">Selectie en tactiek</a>` : '<p class="muted">Geen koersen ingepland.</p>'}</div>
       <div class="card c4"><h3>Laatste uitslag</h3>${lastHtml}</div>
       <div class="card c4"><h3>Doelen bestuur <a href="/spel/bestuur">details →</a></h3>${goals.map(g => { const p = goalProgress(s, g); const pct = g.type === 'ita_rank' ? (p.done ? 100 : 40) : Math.min(100, 100 * p.value / g.target);
-        return `<div class="goal"><div style="font-size:13px">${esc(g.label)}</div><div class="muted" style="font-size:12px">${esc(p.text)}</div><div class="bar"><i class="${p.done ? 'ok' : ''}" style="width:${pct}%"></i></div></div>`; }).join('')}</div>
-      <div class="card c6"><h3>Postvak <a href="/spel/postvak">alles →</a></h3><ul class="list">${msgs.map(m => `<li>${m.read ? '' : '<span class="tag d">nieuw</span> '}${m.ref && s.specById.has(m.ref) ? `<a href="/spel/koers/${esc(m.ref)}">${esc(m.title)}</a>` : esc(m.title)}<div class="m">${nlDate(m.date)}</div></li>`).join('') || '<li class="muted">Leeg</li>'}</ul></div>
-      <div class="card c6 news"><h3>La Gazzetta <a href="/spel/gazzetta">meer →</a></h3><ul class="list">${news.map(n => `<li><b>${n.title}</b><span class="m">${nlDate(n.date)}</span></li>`).join('') || '<li class="muted">Het seizoen moet nog beginnen.</li>'}</ul></div>
+        return `<div class="goal" style="margin-bottom:6px"><div style="font-size:13px;display:flex;justify-content:space-between;gap:8px"><span>${esc(g.label)}</span><span class="muted" style="font-size:12px;white-space:nowrap">${esc(p.text)}</span></div><div class="bar" style="height:5px;margin-top:2px"><i class="${p.done ? 'ok' : ''}" style="width:${pct}%"></i></div></div>`; }).join('')}</div>
+      <div class="card c6"><h3>Postvak <a href="/spel/postvak">alles →</a></h3><div class="gzl">${msgs.map(m => `<div class="gzi"><span class="m">${nlDate(m.date)}</span><span>${m.read ? '' : '<span class="tag d">nieuw</span> '}${m.ref && s.specById.has(m.ref) ? `<a href="/spel/koers/${esc(m.ref)}">${esc(m.title)}</a>` : esc(m.title)}</span></div>`).join('') || '<p class="muted">Leeg</p>'}</div></div>
+      <div class="card c6 news"><h3>La Gazzetta <a href="/spel/gazzetta">meer →</a></h3><div class="gzl">${news.map(n => `<div class="gzi"><span class="m">${nlDate(n.date)}</span><span>${n.title}</span></div>`).join('') || '<p class="muted">Het seizoen moet nog beginnen.</p>'}</div></div>
     </div>`;
   }
 
@@ -559,7 +567,7 @@ export function registerGame(app: Hono) {
       if (vorm === 'ritten' && !r.is_stage_race) continue;
       if (terrein.size) { const t = terrainOf(spec); if (![...terrein].some(x => t.has(x))) continue; }
       const m = MONTHS[+r.start_date.slice(5, 7) - 1];
-      if (m !== cur) { if (cur) out += '</table>'; cur = m; out += `<h2>${m}</h2><table><tr><th>Datum</th><th>Koers</th><th>Klasse</th><th>Terrein</th>${s.manual ? '<th class="num" title="Geschatte kosten voor reizen en verblijf met een volledige selectie">Reis &amp; verblijf</th>' : ''}<th>Status</th><th>${s.manual ? 'Jouw ploeg' : 'Winnaar'}</th></tr>`; }
+      if (m !== cur) { if (cur) out += '</table>'; cur = m; out += `<h2>${m}</h2><table class="compact"><tr><th>Datum</th><th>Koers</th><th>Klasse</th><th>Terrein</th><th class="num" title="Startlijstkwaliteit (UCI-punten van de sterkste starters). Verwacht zodra de deelnemers bekend zijn, 21 dagen voor de start.">Veld</th>${s.manual ? '<th class="num" title="Geschatte kosten voor reizen en verblijf met een volledige selectie">Reis &amp; verblijf</th>' : ''}<th>Status</th><th>${s.manual ? 'Jouw ploeg' : 'Winnaar'}</th></tr>`; }
       let action = '';
       if (s.manual) {
         if (entered) action = r.status === 'verreden' ? '<span class="pill done" title="Je ploeg heeft deze koers gereden">✓ gereden</span>' : `<span class="pill start" title="Je ploeg staat aan de start">✓ AAN DE START</span> <a href="/spel/selectie/${esc(r.id)}" title="Kies renners en tactiek">selectie</a>`;
@@ -571,22 +579,26 @@ export function registerGame(app: Hono) {
       const terr = [...terrainOf(spec)].map(t => ({ vlak: '▬', heuvel: '⌒', berg: '▲', kassei: '▦', tijdrit: '⏱' } as any)[t]).join(' ');
       let cost = '';
       if (s.manual) { const tp = travelPlan(s, spec, fieldSize(r.class, r.id, !!r.is_stage_race).perTeam || 6); cost = `<td class="num" data-v="${tp.total}" title="${tp.mode === 'weg' ? 'Over de weg' : tp.mode === 'vlucht' ? 'Vliegen' : 'Intercontinentaal (jetlag, 2 reisdagen vooraf)'}, ± ${tp.distance} km">${eur(tp.total)}${tp.mode === 'intercontinentaal' ? ' ✈' : ''}</td>`; }
-      out += `<tr class="${myStatus ? 'my-' + myStatus : ''}"><td>${range(r.start_date, r.end_date)}</td><td>${flag(r.country)} <a href="/spel/koers/${esc(r.id)}">${esc(r.name)}</a></td><td>${esc(r.class)}</td><td title="▬ vlak · ⌒ heuvels · ▲ bergen · ▦ kasseien · ⏱ tijdrit">${terr}</td>${cost}<td>${STATUS[r.status]}</td><td>${action}</td></tr>`;
+      out += `<tr class="${myStatus ? 'my-' + myStatus : ''}"><td>${range(r.start_date, r.end_date)}</td><td>${flag(r.country)} <a href="/spel/koers/${esc(r.id)}">${esc(r.name)}</a></td><td>${esc(r.class)}</td><td title="▬ vlak · ⌒ heuvels · ▲ bergen · ▦ kasseien · ⏱ tijdrit">${terr}</td>${veldCell(s, r.id, r.status)}${cost}<td>${STATUS[r.status]}</td><td>${action}</td></tr>`;
     }
+    const ms = (name: string, label: string, opts: [string, string][], sel: Set<string>) => `<details class="ms"><summary>${label}${sel.size ? ` <b>(${sel.size})</b>` : ': alle'}</summary><div class="msbox">${opts.map(([k, l]) => `<label><input type="checkbox" name="${name}" value="${k}"${sel.has(k) ? ' checked' : ''}> ${l}</label>`).join('')}</div></details>`;
+    const KTYPES: [string, string][] = [['1.UWT', 'WorldTour – eendags'], ['2.UWT', 'WorldTour – ritten'], ['1.Pro', '.Pro – eendags'], ['2.Pro', '.Pro – ritten'], ['1.1', '.1 – eendags'], ['2.1', '.1 – ritten'], ['1.2', '.2 – eendags'], ['2.2', '.2 – ritten'], ['NC', 'Nationale kampioenschappen']];
     const chips = (name: string, opts: [string, string][], sel: Set<string>) => opts.map(([k, l]) => `<label class="chip"><input type="checkbox" name="${name}" value="${k}"${sel.has(k) ? ' checked' : ''}> ${l}</label>`).join('');
     const active = q.f === '1' && (q.toon !== 'start' || !komende || q.maand || q.land || klassen.size || vorm || terrein.size);
+    void chips;
     return c.html(gpage('Kalender', s, `<h1>Kalender ${Y()}</h1>
-    ${s.manual ? `<p class="muted">Meld je aan voor .1- en .2-koersen tot ${DEADLINE_LEAD} dagen voor de start. Voor .Pro-koersen heb je een uitnodiging (wildcard) nodig. Continental-ploegen rijden één koers tegelijk, en na een verre reis heb je reisdagen nodig.</p>
-    <p class="muted" style="font-size:12px"><span class="pill start">✓ AAN DE START</span> ingeschreven · <span class="pill req">⏳ aangemeld</span> wacht op de organisatie · <span class="pill inv">✉️ uitnodiging</span> hier of in je postvak beantwoorden · <span class="pill req">🎟 wildcard aangevraagd</span> · <span class="pill bad">✕ niet geselecteerd</span> · <a href="/spel/programma">voorgesteld programma →</a></p>` : ''}
+    ${s.manual ? `<p class="muted">Meld je aan voor .1- en .2-koersen tot ${DEADLINE_LEAD} dagen voor de start. Voor .Pro-koersen heb je een uitnodiging (wildcard) nodig. Continental-ploegen rijden één koers tegelijk, en na een verre reis heb je reisdagen nodig. <a href="/spel/programma">Voorgesteld programma →</a></p>` : ''}
     <form class="f filterbar" id="kalf"><input type="hidden" name="f" value="1">${s.manual ? `<label>Toon <select name="toon">${[['mijn', 'Mijn koersen'], ['start', 'Waar ik mag starten'], ['alle', 'Alle koersen']].map(([k, l]) => `<option value="${k}"${toon === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
       <label class="chip"><input type="checkbox" name="komende" value="1"${komende ? ' checked' : ''}> alleen komende koersen</label>
       <label>Maand <select name="maand"><option value="">alle</option>${MONTHS.map((m, i) => `<option value="${i + 1}"${maand === i + 1 ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
-      <label>Soort <select name="vorm"><option value="">eendags en ritten</option><option value="eendags"${vorm === 'eendags' ? ' selected' : ''}>eendagskoersen</option><option value="ritten"${vorm === 'ritten' ? ' selected' : ''}>rittenkoersen</option></select></label>
       <label>Land <input name="land" placeholder="bv. it" size="5" value="${esc(q.land)}"></label>
-      <div class="chips"><span class="muted">Klasse</span>${chips('klasse', CLASSES.map(k => [k, k]), klassen)}</div>
-      <div class="chips"><span class="muted">Terrein</span>${chips('terrein', TERRAIN, terrein)}</div>
+      ${ms('klasse', 'Koerstype', KTYPES, klassen)}
+      ${ms('terrein', 'Terrein', TERRAIN, terrein)}
       ${active ? '<a href="/spel/kalender">filters wissen</a>' : ''}</form>
-    <script>document.getElementById('kalf').addEventListener('change',e=>e.currentTarget.submit());</script>
+    <script>(()=>{const f=document.getElementById('kalf');let dirty=false;
+      f.addEventListener('change',e=>{if(e.target.closest('.ms')){dirty=true;return;}f.submit();});
+      f.querySelectorAll('.ms').forEach(d=>d.addEventListener('toggle',()=>{if(!d.open&&dirty)f.submit();}));
+      document.addEventListener('click',e=>{f.querySelectorAll('.ms[open]').forEach(d=>{if(!d.contains(e.target))d.open=false;});});})();</script>
     ${out ? out + '</table>' : '<p class="muted">Geen koersen met dit filter.</p>'}`, q.m ?? ''));
   });
   app.post('/spel/aanmelden/:id', c => {
@@ -753,9 +765,9 @@ export function registerGame(app: Hono) {
     return c.html(gpage('Bestuur', s, `<h1>Bestuur – ${esc(t.name)}</h1><div class="sub">Contract van ${esc(gameKey(s, 'manager') ?? '')} t/m ${k.until} · salaris ${eur(k.salary)}</div>
     ${(() => { const mo = managerOffer(s); return mo ? `<div class="card" style="border-left:4px solid var(--gold);margin-bottom:14px"><h3>Nieuw contract aangeboden</h3><p>Het bestuur wil met je verder: contract t/m <b>${mo.until}</b>, salaris <b>${eur(mo.salary)}</b> per jaar. Teken je niet, dan krijg je aanbiedingen van andere ploegen. Reageer je niet vóór 31 december, dan teken je automatisch.</p>
       <form method="post" action="/spel/mgrcontract" style="display:flex;gap:8px"><button class="cta" name="ja" value="1">Tekenen</button><button name="ja" value="0" style="background:transparent;border:1px solid var(--acc);color:var(--acc)" onclick="return confirm('Weggaan? Je krijgt dan aanbiedingen van andere ploegen en stapt meteen over.')">Weggaan</button></form></div>` : ''; })()}
-    ${(() => { const rows = s.db.prepare('SELECT c.*, t.name FROM career c LEFT JOIN teams t ON t.id = c.team_id ORDER BY year').all() as any[]; return rows.length ? `<div class="card" style="margin-bottom:14px"><h3>Jouw carrière</h3><table><tr><th>Seizoen</th><th>Ploeg</th><th class="num">Doelen</th><th class="num">Tevredenheid</th><th class="num">Aanzien</th><th></th></tr>${rows.map(r => `<tr><td><a href="/spel/rapport?jaar=${r.year}">${r.year}</a></td><td>${esc(r.name ?? r.team_id)}</td><td class="num">${r.goals_done}/${r.goals_total}</td><td class="num">${r.trust}</td><td class="num">${r.rep}</td><td class="muted">${esc(r.note ?? '')}</td></tr>`).join('')}</table></div>` : ''; })()}
-    <div class="dash"><div class="card c7"><h3>Doelen voor ${Y()}</h3>${k.goals.map((g: Goal) => { const p = goalProgress(s, g); return `<div class="goal"><b>${p.done ? '✅' : '🎯'} ${esc(g.label)}</b><div class="muted">${esc(p.text)}</div></div>`; }).join('')}
-      <p class="muted">Op 12 december beoordeelt het bestuur je op deze doelen (per gehaald doel +4 tevredenheid, per gemist doel −5) en beslist het over je contract.</p></div>
+    ${(() => { const rows = s.db.prepare('SELECT c.*, t.name FROM career c LEFT JOIN teams t ON t.id = c.team_id ORDER BY year').all() as any[]; return rows.length ? `<div class="card compact" style="margin-bottom:12px"><details${rows.length <= 3 ? ' open' : ''}><summary style="cursor:pointer"><b>Jouw carrière</b> <span class="muted">(${rows.length} seizoen${rows.length > 1 ? 'en' : ''})</span></summary><table style="margin-top:6px"><tr><th>Seizoen</th><th>Ploeg</th><th class="num">Doelen</th><th class="num">Tevredenheid</th><th class="num">Aanzien</th><th></th></tr>${rows.map(r => `<tr><td><a href="/spel/rapport?jaar=${r.year}">${r.year}</a></td><td>${esc(r.name ?? r.team_id)}</td><td class="num">${r.goals_done}/${r.goals_total}</td><td class="num">${r.trust}</td><td class="num">${r.rep}</td><td class="muted">${esc(r.note ?? '')}</td></tr>`).join('')}</table></details></div>` : ''; })()}
+    <div class="dash"><div class="card c7 compact"><h3>Doelen voor ${Y()}</h3><table>${k.goals.map((g: Goal) => { const p = goalProgress(s, g); return `<tr><td>${p.done ? '✅' : '🎯'} ${esc(g.label)}</td><td class="num muted">${esc(p.text)}</td></tr>`; }).join('')}</table>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">Op 12 december beoordeelt het bestuur je op deze doelen (per gehaald doel +4 tevredenheid, per gemist doel −5) en beslist het over je contract.</p></div>
     ${boardCard(s)}
     ${repCard(s)}</div>`, c.req.query('m') ?? ''));
   });
@@ -764,7 +776,7 @@ export function registerGame(app: Hono) {
     const r = reputation(s); const lvl = repLevel(r.score);
     const log = s.db.prepare('SELECT date, score FROM reputation_log ORDER BY date').all() as any[];
     const hist = [...log, { date: s.date, score: r.score }];
-    const W = 520, H = 90, xs = (i: number) => 10 + i * (W - 20) / Math.max(1, hist.length - 1), ys = (v: number) => H - 8 - v * (H - 16) / 100;
+    const W = 220, H = 44, xs = (i: number) => 4 + i * (W - 8) / Math.max(1, hist.length - 1), ys = (v: number) => H - 4 - v * (H - 8) / 100;
     const nextAt = lvl === 0 ? 40 : lvl === 1 ? 65 : null;
     const effects = [
       ['Staf', lvl === 2 ? 'alle stafleden willen komen' : lvl === 1 ? 'stafleden tot kwaliteit ±77 willen komen' : 'stafleden tot kwaliteit ±64 willen komen'],
@@ -772,18 +784,18 @@ export function registerGame(app: Hono) {
       ['Sponsors', `aanbiedingen tot ±${Math.min(5, Math.floor(1.6 + r.score / 40 + 1))} sterren`],
       ['Wildcards', `kans op een .1/.Pro-wildcard ×${(0.75 + r.score / 100).toFixed(2)}`],
     ];
-    return `<div class="card c12" id="aanzien"><h3>Aanzien van de ploeg</h3><div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
-      <div><div class="huge" style="font-size:52px">${r.score}</div><div class="muted">${REP_NAME[lvl]}${nextAt ? ` · nog ${nextAt - r.score} tot ${REP_NAME[lvl + 1]}` : ''}</div></div>
-      <div style="flex:1;min-width:300px"><table>${r.parts.map(p => `<tr><td>${p.label}</td><td style="width:40%"><div class="bar"><i class="${p.value < 0 ? '' : 'ok'}" style="width:${Math.max(0, 100 * p.value / p.max)}%;${p.value < 0 ? 'background:#ff7a7a' : ''}"></i></div></td><td class="num">${p.value > 0 ? '+' : ''}${p.value}</td><td class="muted" style="font-size:12px">${esc(p.text)}</td></tr>`).join('')}</table></div>
-      <div style="flex-basis:100%"><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" style="max-width:${W}px"><polyline fill="none" stroke="var(--gold)" stroke-width="2" points="${hist.map((h, i) => `${xs(i)},${ys(h.score)}`).join(' ')}"/>${hist.map((h, i) => `<circle cx="${xs(i)}" cy="${ys(h.score)}" r="3" fill="var(--gold)"><title>${nlDate(h.date)}: ${h.score}</title></circle>`).join('')}</svg><div class="muted" style="font-size:12px">verloop per maand</div></div></div>
-      <h3 style="margin-top:12px">Wat het nu oplevert</h3><ul class="list">${effects.map(([k, v]) => `<li><b>${k}</b>: ${v}</li>`).join('')}</ul></div>`;
+    return `<div class="card c12 compact" id="aanzien"><h3>Aanzien van de ploeg</h3><div style="display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start">
+      <div style="min-width:220px"><div style="display:flex;align-items:baseline;gap:10px"><span class="huge" style="font-size:40px">${r.score}</span><span class="muted">${REP_NAME[lvl]}${nextAt ? ` · nog ${nextAt - r.score} tot ${REP_NAME[lvl + 1]}` : ''}</span></div>
+        <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="margin-top:4px"><polyline fill="none" stroke="var(--gold)" stroke-width="2" points="${hist.map((h, i) => `${xs(i).toFixed(1)},${ys(h.score).toFixed(1)}`).join(' ')}"/></svg>
+        <ul class="list" style="font-size:12px;margin-top:4px">${effects.map(([k, v]) => `<li><b>${k}</b>: ${v}</li>`).join('')}</ul></div>
+      <div style="flex:1;min-width:300px"><table>${r.parts.map(p => `<tr><td>${p.label}</td><td><div class="bar" style="width:110px"><i class="${p.value < 0 ? '' : 'ok'}" style="width:${Math.max(0, 100 * p.value / p.max)}%;${p.value < 0 ? 'background:#ff7a7a' : ''}"></i></div></td><td class="num">${p.value > 0 ? '+' : ''}${p.value}</td><td class="muted" style="font-size:12px;white-space:normal">${esc(p.text)}</td></tr>`).join('')}</table></div></div></div>`;
   }
 
   // ------------------------------------------------ La Gazzetta
   app.get('/spel/gazzetta', c => {
     const s = getSeason(); if (!s) return c.redirect('/spel');
     const news = gazzetta(s, 60);
-    return c.html(gpage('La Gazzetta', s, `<h1 style="font-family:Georgia,serif;letter-spacing:.5px">La Gazzetta del Ciclismo</h1><div class="card news"><ul class="list">${news.map(n => `<li><b>${n.title}</b><span class="m">${nlDate(n.date)}</span></li>`).join('') || '<li class="muted">Nog geen nieuws.</li>'}</ul></div>`));
+    return c.html(gpage('La Gazzetta', s, `<h1 style="font-family:Georgia,serif;letter-spacing:.5px">La Gazzetta del Ciclismo</h1>${news.length ? `<div class="gz">${news.map(n => `<div class="gzi"><span class="m">${nlDate(n.date)}</span><span>${n.title}</span></div>`).join('')}</div>` : '<p class="muted">Nog geen nieuws.</p>'}`));
   });
 
   // ------------------------------------------------ koers
@@ -1146,7 +1158,7 @@ export function registerGame(app: Hono) {
   const reportBody = (s: Season) => {
     const r = seasonReport(s.db);
     const st = Object.fromEntries(r.status.map((x: any) => [x.status, x.n]));
-    const world = `<div class="grid" style="grid-template-columns:1fr 1fr">
+    const world = `<div class="grid compact" style="grid-template-columns:1fr 1fr">
     <div><h2>Grote koersen</h2><table>${r.big.map((b: any) => `<tr><td>${esc(b.name)}</td><td>${esc(b.winner)}</td></tr>`).join('') || '<tr><td class="muted">Nog niet verreden</td></tr>'}</table>
       <h2>Meeste zeges (ritten en eendagskoersen)</h2><table>${r.wins.map((w: any) => `<tr><td>${esc(w.full_name)}</td><td class="muted">${esc(w.team)}</td><td class="num">${w.wins}</td></tr>`).join('')}</table></div>
     <div><h2>Koersdagen per renner</h2><table><tr><th>Groep</th><th class="num">Renners</th><th class="num">Gem.</th><th class="num">Min</th><th class="num">Max</th></tr>${r.days.map((d: any) => `<tr><td>${esc(d.grp)}</td><td class="num">${d.n}</td><td class="num">${d.avg}</td><td class="num">${d.min}</td><td class="num">${d.max}</td></tr>`).join('')}</table>
@@ -1186,19 +1198,19 @@ export function registerGame(app: Hono) {
       const now = (s.db.prepare('SELECT average FROM riders WHERE id = ?').get(id) as any).average;
       return { rr, stt, w, p3, t10, up, d: start != null ? now - start : null, now };
     }).sort((a, b) => b.up - a.up || b.w - a.w);
-    const kpi = (l: string, v: string | number, sub = '') => `<div class="card c3"><div class="muted">${l}</div><div style="font-size:32px;font-weight:800;color:var(--gold);line-height:1.2">${v}</div>${sub ? `<div class="muted">${sub}</div>` : ''}</div>`;
+    const kpi = (l: string, v: string | number, sub = '') => `<div class="card c3" style="padding:8px 12px;display:flex;gap:10px;align-items:baseline"><span style="font-size:24px;font-weight:800;color:var(--gold)">${v}</span><span><span class="muted" style="font-size:12px;text-transform:uppercase;letter-spacing:.4px">${l}</span>${sub ? `<br><span class="muted" style="font-size:12px">${sub}</span>` : ''}</span></div>`;
     const lbl = (w: any) => w.is_stage_race ? `${esc(w.name)} <span class="muted">${esc(w.label ?? 'rit ' + (w.stage_no + 1))}</span>` : esc(w.name);
     return `<div class="dash">
       ${kpi('Koersen', races, `${t.riders.reduce((a, id) => a + (s.state.get(id)?.race_days ?? 0), 0)} renner-koersdagen`)}${kpi('Zeges', wins, `${podia} podia · ${top10}× top 10`)}
       ${kpi('UCI-punten', pts, `Continental: ${rk(ctRank)} · Italië: ${rk(itRank)}`)}${kpi('Aanzien', rep.score, REP_NAME[repLevel(rep.score)])}
-      <div class="card c6"><h3>Renners</h3><table><tr><th>Renner</th><th class="num">Dagen</th><th class="num">Zeges</th><th class="num">Podia</th><th class="num">Top 10</th><th class="num">UCI</th><th class="num" title="Gemiddelde rating nu, en verschil met het begin van het seizoen">Gem</th></tr>
+      <div class="card c6 compact"><h3>Renners</h3><table><tr><th>Renner</th><th class="num">Dagen</th><th class="num">Zeges</th><th class="num">Podia</th><th class="num">Top 10</th><th class="num">UCI</th><th class="num" title="Gemiddelde rating nu, en verschil met het begin van het seizoen">Gem</th></tr>
         ${riders.map(x => `<tr><td>${rlink(x.rr.id, x.rr.name, x.rr.nation)}${contractPills(s, x.rr.id)}</td><td class="num">${x.stt.race_days}</td><td class="num">${x.w || ''}</td><td class="num">${x.p3 || ''}</td><td class="num">${x.t10 || ''}</td><td class="num">${x.up || ''}</td>
           <td class="num">${Math.round(x.now)}${x.d != null && Math.abs(x.d) >= 0.5 ? ` <span class="${x.d > 0 ? 'ok' : 'warn'}" style="font-size:11px">${x.d > 0 ? '▲' : '▼'}${Math.abs(x.d).toFixed(1)}</span>` : ''}</td></tr>`).join('')}</table></div>
-      <div class="card c6"><h3>Overwinningen (${winList.length})</h3>${winList.length ? `<table>${winList.map(w => `<tr><td>${w.date ? nlDate(w.date) : ''}</td><td><a href="/spel/koers/${esc(w.race_id)}">${lbl(w)}</a> <span class="muted">${esc(w.class)}</span></td><td>${rlink(w.rider_id, s.riders.get(w.rider_id)?.name ?? '', s.riders.get(w.rider_id)?.nation)}</td></tr>`).join('')}</table>` : '<p class="muted">Nog geen zeges.</p>'}
+      <div class="card c6 compact"><h3>Overwinningen (${winList.length})</h3>${winList.length ? `<table>${winList.map(w => `<tr><td>${w.date ? nlDate(w.date) : ''}</td><td><a href="/spel/koers/${esc(w.race_id)}">${lbl(w)}</a> <span class="muted">${esc(w.class)}</span></td><td>${rlink(w.rider_id, s.riders.get(w.rider_id)?.name ?? '', s.riders.get(w.rider_id)?.nation)}</td></tr>`).join('')}</table>` : '<p class="muted">Nog geen zeges.</p>'}
         ${gcs.length ? `<h3 style="margin-top:16px">Top 10 in een eindklassement</h3><table>${gcs.map(g => `<tr><td><a href="/spel/koers/${esc(g.race_id)}">${esc(g.name)}</a> <span class="muted">${esc(g.class)}</span></td><td>${rlink(g.rider_id, s.riders.get(g.rider_id)?.name ?? '', s.riders.get(g.rider_id)?.nation)}</td><td class="num">${g.rank}e</td></tr>`).join('')}</table>` : ''}
         ${big.length ? `<h3 style="margin-top:16px">.Pro- en WorldTour-koersen</h3><table>${big.map(b => `<tr><td><a href="/spel/koers/${esc(b.race_id)}">${esc(b.name)}</a> <span class="muted">${esc(b.class)}</span></td><td class="num">beste: ${b.best}e</td></tr>`).join('')}</table>` : ''}</div>
-      <div class="card c6"><h3>Financiën</h3><table><tr><td>Inkomsten</td><td class="num ok">${eur(fin.i)}</td></tr><tr><td>Uitgaven</td><td class="num">${eur(-fin.u)}</td></tr><tr><td><b>Kas</b></td><td class="num"><b>${eur(bal)}</b></td></tr></table><p><a href="/spel/financien">Alle financiën →</a></p></div>
-      <div class="card c6"><h3>Aanzien</h3><table>${rep.parts.map(p => `<tr><td>${esc(p.label)}</td><td class="muted">${esc(p.text)}</td><td class="num">${p.value}/${p.max}</td></tr>`).join('')}</table><p><a href="/spel/bestuur">Naar het bestuur →</a></p></div>
+      <div class="card c6 compact"><h3>Financiën</h3><table><tr><td>Inkomsten</td><td class="num ok">${eur(fin.i)}</td></tr><tr><td>Uitgaven</td><td class="num">${eur(-fin.u)}</td></tr><tr><td><b>Kas</b></td><td class="num"><b>${eur(bal)}</b></td></tr></table><p><a href="/spel/financien">Alle financiën →</a></p></div>
+      <div class="card c6 compact"><h3>Aanzien</h3><table>${rep.parts.map(p => `<tr><td>${esc(p.label)}</td><td class="muted">${esc(p.text)}</td><td class="num">${p.value}/${p.max}</td></tr>`).join('')}</table><p><a href="/spel/bestuur">Naar het bestuur →</a></p></div>
     </div>`;
   };
   registerEconomy(app, { getSeason, gpage, nlDate });

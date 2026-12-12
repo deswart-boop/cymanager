@@ -14,7 +14,10 @@ function pointsMap(s: Season) {
   const month = +s.date.slice(5, 7) + (+s.date.slice(8) / 31);
   const w = Math.max(0, 1 - (month - 1) / 4);   // jan: 1, mei: 0
   const map = new Map<number, number>();
-  for (const r of s.db.prepare('SELECT id, src_points FROM riders').all() as any[]) map.set(r.id, (season.get(r.id) ?? 0) + (r.src_points ?? 0) * 0.1 * w);
+  // vorig seizoen: vanaf het tweede jaar de punten uit het archief, in het eerste jaar de echte punten van 2026
+  let prev: Map<number, number> | null = null;
+  try { const rows = s.db.prepare('SELECT rider_id, sum(points) p FROM hist_uci_points WHERE year = ? GROUP BY rider_id').all(s.year - 1) as any[]; if (rows.length) prev = new Map(rows.map(r => [r.rider_id, r.p * 0.6])); } catch { /* nog geen archief */ }
+  for (const r of s.db.prepare('SELECT id, src_points FROM riders').all() as any[]) map.set(r.id, (season.get(r.id) ?? 0) + (prev ? prev.get(r.id) ?? 0 : (r.src_points ?? 0) * 0.1) * w);
   (s as any)._qp = { key, map };
   return map;
 }

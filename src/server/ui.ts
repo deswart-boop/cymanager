@@ -16,7 +16,7 @@ export const rcell = (v: number) => {
 
 export function page(title: string, body: string, headerMid = '') {
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · Cymanager</title><style>
+<title>${esc(title)} · Cymanager</title><script>try{if(localStorage.getItem('cym-theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}</script><style>
 :root{--bg:#081114;--card:#0f1d22;--line:#1d3138;--txt:#e7eef0;--mut:#8aa1a8;--gold:#f2c14e;--acc:#4fc3f7}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{display:flex;gap:28px;align-items:center;padding:10px 32px;z-index:20;border-bottom:1px solid var(--line);position:sticky;top:0;background:#081114ee;backdrop-filter:blur(6px)}
@@ -35,7 +35,24 @@ button{background:var(--acc);border:0;color:#04202b;font-weight:600;padding:7px 
 .btn.alt{background:transparent;color:var(--acc);border:1px solid var(--acc)}.report p{margin:0 0 8px;max-width:820px}.report{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:14px;align-self:start}
 tr:hover td{background:#14262c}th.sortable{cursor:pointer;user-select:none}th.sortable:hover{color:var(--gold)}th[data-dir=asc]::after{content:' ▲'}th[data-dir=desc]::after{content:' ▼'}#hc{display:none;position:fixed;z-index:50;max-width:340px;background:#0b1a1f;border:1px solid #6b5a2a;border-radius:10px;padding:10px 12px;box-shadow:0 8px 30px #000a;font-size:13px;pointer-events:none}
 #hc b{color:var(--gold)}#hc .m{color:var(--mut);font-size:12px}#hc table{border:0;margin-top:6px;background:transparent}#hc td{padding:2px 6px;border:0}
-.cols{display:grid;grid-template-columns:2fr 1fr;gap:16px}.mine td{background:#1b2a14}.scroll{overflow-x:auto;border-radius:12px}main{max-width:1400px}</style></head><body>
+.cols{display:grid;grid-template-columns:2fr 1fr;gap:16px}.mine td{background:#1b2a14}.scroll{overflow-x:auto;border-radius:12px}main{max-width:1400px}
+html[data-theme=light]{--bg:#f3f5f6;--card:#ffffff;--line:#d8e0e3;--txt:#15242b;--mut:#5b6f77;--gold:#a8780a;--acc:#0277bd;color-scheme:light}
+html[data-theme=light] header{background:#f3f5f6ee}html[data-theme=light] tr:hover td{background:#eef3f5}html[data-theme=light] .mine td{background:#e6f3df}
+html[data-theme=light] #hc{background:#fff;border-color:#e0c46a;box-shadow:0 8px 30px #0003}html[data-theme=light] button:not([style*=transparent]):not(.tog):not(.alt):not(.sbtn),html[data-theme=light] .btn:not(.alt),html[data-theme=light] a.btn:not(.alt){color:#fff}html[data-theme=light] .alt{color:var(--acc)}
+html[data-theme=light] .btn.alt,html[data-theme=light] a.btn.alt{color:var(--acc)!important}html[data-theme=light] .cta{color:#2a2410!important;background:#f2c14e!important}
+html[data-theme=light] .r5{color:#a8780a}html[data-theme=light] .r4{color:#2e7d32}html[data-theme=light] .r3{color:var(--txt)}html[data-theme=light] .r2{color:#5b6f77}html[data-theme=light] .r1{color:#9aa8ad}
+html[data-theme=light] .tag.d{border-color:#e0c46a;color:#8a6400}
+html[data-theme=light] .huge{text-shadow:none}html[data-theme=light] .act{border-color:#e0c46a;background:#fff8e1}html[data-theme=light] .act .t{color:#7a5800}
+html[data-theme=light] .bar{background:#e2e8eb}html[data-theme=light] .bar i.ok,html[data-theme=light] .pill.start{background:#2e7d32;border-color:#2e7d32;color:#fff}
+html[data-theme=light] .ok,html[data-theme=light] .pill.done{color:#2e7d32}html[data-theme=light] .pill.done{border-color:#9ccc9c}
+html[data-theme=light] .warn,html[data-theme=light] .pill.req{color:#9a6400;border-color:#d9a82e}html[data-theme=light] .pill.inv{background:#f2c14e;color:#2a2410}
+html[data-theme=light] .pill.bad{color:#c62828;border-color:#c62828}html[data-theme=light] tr.my-nee td:first-child{box-shadow:inset 4px 0 0 #c62828}
+html[data-theme=light] tr.my-start td{background:#e7f4e1}html[data-theme=light] tr.my-start td:first-child{box-shadow:inset 4px 0 0 #2e7d32}html[data-theme=light] tr.my-uitnodiging td{background:#fff8e1}
+html[data-theme=light] .advice{background:#eef4f7}html[data-theme=light] .side a:hover,html[data-theme=light] .side .tog:hover{background:#e2e8eb}
+html[data-theme=light] .side .cnt{color:#2a2410;background:#f2c14e}html[data-theme=light] dialog{border-color:#e0c46a}html[data-theme=light] dialog::backdrop{background:#0005}
+html[data-theme=light] .shirt{box-shadow:0 2px 8px #0003}html[data-theme=light] [style*="#ff7a7a"]{color:#c62828!important;border-color:#c62828!important}
+html[data-theme=light] .stagebar .sbtn.on,html[data-theme=light] .vtabs button.on{color:#fff}
+</style></head><body>
 <header><a href="/spel" class="logo" title="Naar het spel"><b>Cy<span>manager</span></b><small class="ver">v${VERSION}</small></a>${headerMid}<a href="/beheer" style="margin-left:auto" title="Data, ijking en databrowser">⚙ Beheer</a></header>
 <main>${body}</main><div id="hc"></div><script>
 (()=>{const nav=document.querySelector('.tabs[data-tabs]')||[...document.querySelectorAll('.tabs')].find(t=>t.querySelector('a[data-tab]'));if(!nav)return;

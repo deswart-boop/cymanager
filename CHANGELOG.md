@@ -1,5 +1,14 @@
 # Wat is nieuw
 
+## 0.13.1
+- **Light mode**: kies Donker of Licht op de pagina Beheer (per browser onthouden)
+- **Beheer**: opslaan, opslagmomenten laden en een nieuw spel beginnen staan nu op Beheer; "Opslaan" is weg uit de linkerbalk
+- **Analyse** (nieuw menu-item): waar scoort je ploeg? Per terrein, finish, klasse en land: gemiddelde beste uitslag, top 10, zeges, vluchten, punten per dag en een score die rekening houdt met de sterkte van het veld. Per renner zijn sterkste en zwakste terrein, en advies voor je programma. Ook voor vorige seizoenen
+- **Kalender**: uitlegbalk weg; filters op één regel met keuzelijsten voor Koerstype en Terrein; nieuwe kolom **Veld** met de (verwachte) startlijstkwaliteit en hoe sterk dat is t.o.v. andere koersen van die klasse. Ook bij "Volgende koers" op Vandaag
+- Startlijstkwaliteit: vanaf het tweede seizoen tellen vroeg in het jaar de punten van vorig seizoen mee (niet meer die van 2026)
+- **Compacter**: Vandaag, Sponsors, La Gazzetta (twee kolommen), Bestuur en het seizoensrapport passen beter op één scherm; overal iets minder witruimte
+- Ingeklapte linkerbalk zonder schuifbalk
+
 ## 0.13.0 – de jaarwissel
 - **Het spel loopt door na 2027.** In de nacht van 31 december op 1 januari begint het nieuwe seizoen, met een overzicht in je Postvak
 - **Seizoensevaluatie op 12 december**: per gehaald doel +4 tevredenheid, per gemist doel −5. Loopt je contract af, dan biedt het bestuur een nieuw contract aan (Tekenen of Weggaan, op de pagina Bestuur en in het Postvak; niet gereageerd = getekend), of het verlengt niet

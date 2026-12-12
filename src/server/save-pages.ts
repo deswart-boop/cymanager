@@ -26,7 +26,7 @@ export function registerSaves(app: Hono, { getSeason, closeSeason, SAVE, gpage, 
     const s = getSeason(); if (!s) return c.redirect('/spel');
     const ms = listMoments();
     const when = (iso: string) => new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    return c.html(gpage('Opslaan', s, `<h1>Opslaan en laden</h1><div class="sub">Het spel bewaart je voortgang ook automatisch. Opslagmomenten zijn extra kopieën waar je later naar terug kunt.</div>
+    return c.html(gpage('Opslaan', s, `<h1>Opslaan en laden</h1><div class="sub"><a href="/beheer">← Beheer</a> · Het spel bewaart je voortgang ook automatisch. Opslagmomenten zijn extra kopieën waar je later naar terug kunt.</div>
     <div class="dash"><div class="card c12"><h3>Nu opslaan</h3><form method="post" action="/spel/opslaan" class="filterbar" style="margin:0">
       <input name="naam" placeholder="Naam, bv. 'voor de Giro' (leeg = datum en ploeg)" style="flex:1;min-width:280px"><button class="cta">💾 Opslaan</button></form></div>
     <div class="card c12"><h3>Opslagmomenten (${ms.length})</h3>${ms.length ? `<table><tr><th>Naam</th><th>Speldatum</th><th>Ploeg</th><th class="num">Kas</th><th class="num">Zeges</th><th>Opgeslagen</th><th class="num">Grootte</th><th></th></tr>
@@ -36,7 +36,7 @@ export function registerSaves(app: Hono, { getSeason, closeSeason, SAVE, gpage, 
         <td style="display:flex;gap:6px"><button onclick="return ask('/spel/opslaan/${m.id}/laden','','Daarna laad je “${esc(m.name).replace(/'/g, '')}” (${nlDate(m.game_date)}).')">Laden</button>
           <form method="post" action="/spel/opslaan/${m.id}/weg" onsubmit="return confirm('Opslagmoment “${esc(m.name).replace(/'/g, '')}” verwijderen? Dit kan niet ongedaan worden.')"><button title="Verwijderen" style="background:transparent;border:1px solid #ff7a7a;color:#ff7a7a;padding:4px 9px">✕</button></form></td></tr>`).join('')}</table>`
       : '<p class="muted">Nog geen opslagmomenten.</p>'}</div>
-    <div class="card c12"><h3>Nieuw spel</h3><p class="muted">Begint een nieuw seizoen met nieuwe aanbiedingen. Je opslagmomenten blijven bewaard.</p>
+    <div class="card c12" id="nieuw"><h3>Nieuw spel</h3><p class="muted">Begint een nieuw seizoen met nieuwe aanbiedingen. Je opslagmomenten blijven bewaard.</p>
       <button onclick="return ask('/spel/opnieuw','','Daarna begin je een nieuw spel.')" style="background:transparent;border:1px solid #ff7a7a;color:#ff7a7a">Nieuw spel beginnen</button></div></div>
     ${askDialog}`, c.req.query('m') ?? ''));
   });

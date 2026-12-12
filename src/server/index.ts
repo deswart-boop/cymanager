@@ -19,7 +19,18 @@ const app = new Hono();
 import { esc, flag, eur, age, PROFILE, KIND, CLASS, rcell, page } from './ui.ts';
 import { registerGame } from './game.ts';
 app.get('/', c => c.redirect('/spel'));
-app.get('/beheer', c => c.html(page('Beheer', `<h1>Beheer</h1><div class="sub">Gereedschap rond de data en de simulatie. Hier zie je alles exact, dus niet bedoeld tijdens het spelen.</div>
+app.get('/beheer', c => c.html(page('Beheer', `<h1>Beheer</h1><div class="sub">Spel, weergave en gereedschap rond de data en de simulatie.</div>
+<h2>Spel</h2><div class="cols" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-bottom:8px">
+  <div class="card"><b>Opslaan</b><form method="post" action="/spel/opslaan" style="display:flex;gap:6px;margin-top:8px"><input name="naam" placeholder="Naam (leeg = datum en ploeg)" style="flex:1"><button style="white-space:nowrap">💾 Opslaan</button></form>
+    <p class="muted" style="margin:8px 0 0;font-size:13px">Het spel bewaart je voortgang ook automatisch. <a href="/spel/opslaan">Opslagmomenten laden of beheren →</a></p></div>
+  <div class="card"><b>Nieuw spel</b><p class="muted" style="margin:6px 0 10px;font-size:13px">Begin opnieuw: een ploeg kiezen uit twee aanbiedingen, of je eigen ploeg oprichten. Je opslagmomenten blijven bewaard; je kunt eerst nog opslaan.</p>
+    <a class="btn alt" href="/spel/opslaan#nieuw" style="border-color:#ff7a7a;color:#ff7a7a">Nieuw spel beginnen…</a></div>
+  <div class="card"><b>Weergave</b><p class="muted" style="margin:6px 0 10px;font-size:13px">Donker of licht, voor het spel en de databrowser. Wordt per browser onthouden.</p>
+    <div style="display:flex;gap:6px"><button type="button" data-theme-set="dark">🌙 Donker</button><button type="button" data-theme-set="light">☀️ Licht</button></div></div>
+</div>
+<script>document.querySelectorAll('[data-theme-set]').forEach(b=>{const cur=()=>document.documentElement.dataset.theme==='light'?'light':'dark';const paint=()=>document.querySelectorAll('[data-theme-set]').forEach(x=>x.style.opacity=x.dataset.themeSet===cur()?'1':'.45');paint();
+  b.onclick=()=>{const t=b.dataset.themeSet;try{localStorage.setItem('cym-theme',t)}catch(e){}if(t==='light')document.documentElement.dataset.theme='light';else delete document.documentElement.dataset.theme;paint();};});</script>
+<h2>Data en simulatie</h2><div class="sub" style="margin-bottom:10px">Hier zie je alles exact, dus niet bedoeld tijdens het spelen.</div>
 <div class="cols" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px">${[['/beheer/overzicht', 'Overzicht', 'Statistieken van de startdata'], ['/ijking', 'IJking', 'Simulatie vergeleken met de uitslagen van 2026'], ['/kalender', 'Data-kalender', 'Alle koersen met parcoursgegevens; losse koersen simuleren'], ['/ploegen', 'Databrowser: ploegen', 'Alle ploegen met exacte ratings'], ['/renners', 'Databrowser: renners', 'Alle renners met exacte ratings'], ['/spel/versie', 'Versie', 'Versie en wat is nieuw']].map(([h, t, d]) => `<a href="${h}" style="display:block;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);text-decoration:none;color:var(--txt)"><b>${t}</b><div class="muted" style="font-size:13px">${d}</div></a>`).join('')}</div>`)));
 app.get('/beheer/overzicht', c => {
   const n = (sql: string, ...p: any[]) => (db.prepare(sql).get(...p) as any).n;
