@@ -8,6 +8,7 @@
 import { rng, hashSeed, clamp, daysBetween } from '../import/util.ts';
 import type { Season } from './season.ts';
 import { staffQ } from './economy.ts';
+import { D } from './year.ts';
 
 export const REPORT_FRESH_DAYS = 183;
 const LABEL: Record<string, string> = { flat: 'vlak', cobble: 'kasseien', hill: 'heuvels', mountain: 'bergen', sprint: 'sprint', leadout: 'aanzetten', tt_long: 'lange tijdrit', tt_short: 'korte tijdrit', prologue: 'proloog', gc: 'klassement', oneday: 'eendagskoersen' };
@@ -25,8 +26,8 @@ export function ownPotentialWidth(s: Season, id: number) {
   const rep = latestReport(s, id);
   if (reportFresh(s, rep)) return 2;
   const q = staffQ(s, 'trainer');
-  const joined = (s.db.prepare("SELECT max(d) d FROM (SELECT decide d FROM contract_offers WHERE rider_id = ? AND status = 'getekend' AND kind IN ('vrij', 'koop') UNION SELECT since FROM stagiaires WHERE rider_id = ?)").get(id, id) as any)?.d ?? '2027-01-01';
-  const months = Math.max(0, daysBetween(joined < '2027-01-01' ? '2027-01-01' : joined, s.date) / 30);
+  const joined = (s.db.prepare("SELECT max(d) d FROM (SELECT decide d FROM contract_offers WHERE rider_id = ? AND status = 'getekend' AND kind IN ('vrij', 'koop') UNION SELECT since FROM stagiaires WHERE rider_id = ?)").get(id, id) as any)?.d ?? D('01-01');
+  const months = Math.max(0, daysBetween(joined < D('01-01') ? D('01-01') : joined, s.date) / 30);
   return clamp(Math.round(9 - q / 15 - months * 0.35), rep ? 3 : 3, 9);
 }
 

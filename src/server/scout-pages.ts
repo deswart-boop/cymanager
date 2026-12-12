@@ -9,6 +9,7 @@ import { pendingOffer, activeTasks, capacity, startRiderScout, startGroupScout, 
 import { COUNTRY_NL } from '../game/world.ts';
 import { marketCard, prospectCard, parseClause } from './market-ui.ts';
 import { rosterCount } from '../game/market.ts';
+import { NY } from '../game/year.ts';
 
 interface Ctx {
   getSeason: () => Season | null; gpage: (t: string, s: Season, b: string, f?: string) => string; nlDate: (d: string) => string;
@@ -94,7 +95,7 @@ export function registerScouting(app: Hono, { getSeason, gpage, nlDate, rlink, t
   app.post('/spel/contract/:id', async c => {
     const s = need(); if (!s) return c.redirect('/spel');
     const f = await c.req.parseBody();
-    const res = offerContract(s, +c.req.param('id'), Math.round(+f.salaris || 0), +f.tm || 2028, parseClause(f.clausule));
+    const res = offerContract(s, +c.req.param('id'), Math.round(+f.salaris || 0), +f.tm || NY(), parseClause(f.clausule));
     return c.redirect(`/spel/renner/${c.req.param('id')}?tab=contract&m=${encodeURIComponent(res.msg)}`);
   });
 }

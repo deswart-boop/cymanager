@@ -9,6 +9,7 @@ import { balance } from './economy.ts';
 import { salaryRoom, trust, TRUST_NAME, goalsOnTrack } from './board.ts';
 import { goalProgress, type Goal } from './manager.ts';
 import { reputation } from './reputation.ts';
+import { Y, NY, D } from './year.ts';
 
 const MONTH = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 export const monthName = (m: string) => `${MONTH[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
@@ -52,7 +53,7 @@ export function makeMonthReport(s: Season, month: string): MonthReport {
   if (pts) highlights.push(`📈 ${pts} UCI-punten gepakt`);
   for (const x of up.filter(x => x[2] >= 1.5)) highlights.push(`🚀 ${x[1]} maakt een sprong: +${x[2]} gemiddeld`);
   for (const m of newSponsors) highlights.push(`🤝 ${m.title}`);
-  for (const x of signed) highlights.push(`✍️ ${name(x.rider_id)} ${x.kind === 'verlenging' ? 'verlengt zijn contract' : x.kind === 'volgend' ? 'tekent voor 2028' : 'tekent bij de ploeg'}`);
+  for (const x of signed) highlights.push(`✍️ ${name(x.rider_id)} ${x.kind === 'verlenging' ? 'verlengt zijn contract' : x.kind === 'volgend' ? `tekent voor ${NY()}` : 'tekent bij de ploeg'}`);
   const lowlights: string[] = [];
   for (const m of injuries) lowlights.push(`🚑 ${m.title}`);
   if (dnf) lowlights.push(`❌ ${dnf} keer niet uitgereden`);
@@ -67,7 +68,7 @@ export function makeMonthReport(s: Season, month: string): MonthReport {
   const cat = s.db.prepare('SELECT category, sum(amount) a FROM finance WHERE date BETWEEN ? AND ? GROUP BY category ORDER BY a DESC').all(from, to) as any[];
   const blog = s.db.prepare('SELECT value FROM board_log WHERE date < ? ORDER BY id DESC LIMIT 1').get(from) as any;
   const k = JSON.parse(((s.db.prepare("SELECT value FROM game WHERE key = 'contract'").get() as any)?.value) ?? '{}');
-  const frac = clamp((Date.parse(to) - Date.parse('2027-01-01')) / (365 * 864e5), 0, 1);
+  const frac = clamp((Date.parse(to) - Date.parse(D('01-01'))) / (365 * 864e5), 0, 1);
   const riders = ids.map(id => {
     const st = s.state.get(id)!; const r = s.riders.get(id)!;
     const notes: string[] = [];
@@ -75,7 +76,7 @@ export function makeMonthReport(s: Season, month: string): MonthReport {
     if (st.race_days > st.target_days * frac * 1.35 && frac > 0.15) notes.push('rijdt veel');
     if (st.fatigue >= 0.7) notes.push('overbelast');
     const c = (s.db.prepare('SELECT contract_until FROM riders WHERE id = ?').get(id) as any).contract_until;
-    if (c <= 2027 && !s.db.prepare('SELECT 1 FROM contract_next WHERE rider_id = ?').get(id) && !s.db.prepare('SELECT 1 FROM leaving WHERE rider_id = ?').get(id)) notes.push('contract loopt af');
+    if (c <= Y() && !s.db.prepare('SELECT 1 FROM contract_next WHERE rider_id = ?').get(id) && !s.db.prepare('SELECT 1 FROM leaving WHERE rider_id = ?').get(id)) notes.push('contract loopt af');
     return { id, name: r.name, form: Math.round(s.form(id, s.date) * 100), fatigue: Math.round(st.fatigue * 100), days: st.race_days, target: st.target_days,
       status: st.injury_until && st.injury_until > s.date ? `🚑 ${st.injury}` : '', note: notes.join(', ') };
   }).sort((a, b) => b.form - a.form);
@@ -85,13 +86,13 @@ export function makeMonthReport(s: Season, month: string): MonthReport {
   const deadlines: string[] = [];
   for (const b of s.db.prepare("SELECT * FROM transfer_bids WHERE status = 'open'").all() as any[]) deadlines.push(`Bod op ${name(b.rider_id)}: reageren vóór ${b.expires.split('-').reverse().join('-')}`);
   for (const o of s.db.prepare("SELECT brand, expires FROM sponsors WHERE status = 'aanbod'").all() as any[]) deadlines.push(`Sponsoraanbod ${o.brand}: geldig tot ${o.expires.split('-').reverse().join('-')}`);
-  const windows: [string, string][] = [['2027-06-01', 'Continental-venster opent (renners van andere ploegen overnemen)'], ['2027-07-15', 'Continental-venster sluit'], ['2027-08-01', 'Contracten voor 2028, biedingen en stagiaires mogelijk'], ['2027-08-15', 'Einde registratieperiode (directe overstap)']];
+  const windows: [string, string][] = [[D('06-01'), 'Continental-venster opent (renners van andere ploegen overnemen)'], [D('07-15'), 'Continental-venster sluit'], [D('08-01'), `Contracten voor ${NY()}, biedingen en stagiaires mogelijk`], [D('08-15'), 'Einde registratieperiode (directe overstap)']];
   for (const [d, t] of windows) if (d >= nextFrom && d <= nextTo) deadlines.push(`${+d.slice(8)} ${MONTH[+d.slice(5, 7) - 1].slice(0, 3)}: ${t}`);
   const camps = (s.db.prepare('SELECT place, start, end, riders FROM camps WHERE start <= ? AND end >= ?').all(to, from) as any[]).map(c => `${c.place} (${JSON.parse(c.riders).length} renners)`);
   const tasks = s.db.prepare('SELECT label, status, end FROM scout_tasks WHERE (status = ? AND end BETWEEN ? AND ?) OR status = ?').all('klaar', from, to, 'bezig') as any[];
   return {
     month, from, to, highlights, lowlights,
-    fin: { start: startCash, end: endCash, income: cat.filter(x => x.a > 0).map(x => [x.category, x.a]), expense: cat.filter(x => x.a < 0).map(x => [x.category, x.a]), room27: salaryRoom(s, 2027).room, room28: salaryRoom(s, 2028).room },
+    fin: { start: startCash, end: endCash, income: cat.filter(x => x.a > 0).map(x => [x.category, x.a]), expense: cat.filter(x => x.a < 0).map(x => [x.category, x.a]), room27: salaryRoom(s, Y()).room, room28: salaryRoom(s, NY()).room },
     board: { trust: trust(s), delta: trust(s) - (blog?.value ?? 60), name: TRUST_NAME(trust(s)), goals: (k.goals ?? []).map((g: Goal) => { const p = goalProgress(s, g); return { label: g.label, text: p.text, done: p.done }; }), onTrack: goalsOnTrack(s).text,
       requests: (s.db.prepare("SELECT status, answer FROM board_requests WHERE answered BETWEEN ? AND ? OR status = 'wacht'").all(from, to) as any[]).map(q => q.status === 'wacht' ? 'Verzoek om meer salarisruimte: wacht op antwoord' : q.answer) },
     scout: { done: tasks.filter(t => t.status === 'klaar').map(t => t.label), running: tasks.filter(t => t.status === 'bezig').map(t => `${t.label} (klaar ${t.end.split('-').reverse().join('-')})`),
@@ -102,7 +103,7 @@ export function makeMonthReport(s: Season, month: string): MonthReport {
 
 /** Dagelijks: op de 1e van de maand het rapport over de vorige maand */
 export function monthReportDaily(s: Season, d: string) {
-  if (!s.manual || !s.focus || d.slice(8) !== '01' || d <= '2027-01-01') return;
+  if (!s.manual || !s.focus || d.slice(8) !== '01' || d <= D('01-01')) return;
   const prev = addDays(d, -1).slice(0, 7);
   if (s.db.prepare('SELECT 1 FROM monthly_reports WHERE month = ?').get(prev)) return;
   const rep = makeMonthReport(s, prev);

@@ -8,6 +8,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { rng, hashSeed, clamp } from '../import/util.ts';
 import { NAMES, countryName, countryDistance } from './world.ts';
+import { Y } from './year.ts';
 
 const STRONG = new Set(['be', 'nl', 'fr', 'es', 'it', 'de', 'dk', 'no', 'gb', 'ch', 'at', 'si', 'pl', 'pt', 'co', 'au', 'us', 'cz', 'sk', 'ec']);
 const KEYS = ['flat', 'cobble', 'hill', 'mountain', 'sprint', 'leadout', 'tt_long', 'tt_short', 'prologue', 'gc', 'oneday'];
@@ -28,7 +29,7 @@ export function ensureLocalTeams(db: DatabaseSync, seed: number) {
   const insT = db.prepare("INSERT OR IGNORE INTO teams (id, name, class, country, src_slug) VALUES (?, ?, 'LOC', ?, NULL)");
   const insR = db.prepare(`INSERT INTO riders (id, src_slug, first_name, last_name, full_name, nation, birthdate, team_id, contract_until, contract_known, src_points,
     ${KEYS.join(', ')}, average, rating_source, aggression, positioning, recovery, crash_risk, potential, salary)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 2027, 1, 0, ${KEYS.map(() => '?').join(', ')}, ?, 'lokaal', ?, ?, ?, ?, ?, 0)`);
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${Y()}, 1, 0, ${KEYS.map(() => '?').join(', ')}, ?, 'lokaal', ?, ?, ?, ?, ?, 0)`);
   const insS = db.prepare("INSERT OR IGNORE INTO rider_state (rider_id, form_base, fatigue, race_days, target_days, leader, peaks, program) VALUES (?, 1, 0, 0, 35, 0, '[]', '[]')");
   const used = new Set<string>();
   for (const { country, n } of countries) {
@@ -46,7 +47,7 @@ export function ensureLocalTeams(db: DatabaseSync, seed: number) {
         const avg = clamp(Math.round(R.normal(base, 4.5)), 28, 60);
         const prof = R.pick(PROFILES);
         const vals = KEYS.map(key => clamp(Math.round(avg - 3 + (prof[key] ?? 0) + R.normal(0, 2.5)), 15, 75));
-        insR.run(id, `lokaal/${tid}-${i}`, first, last, full, country, `${2027 - age - 1}-${String(R.int(1, 12)).padStart(2, '0')}-${String(R.int(1, 28)).padStart(2, '0')}`, tid,
+        insR.run(id, `lokaal/${tid}-${i}`, first, last, full, country, `${Y() - age - 1}-${String(R.int(1, 12)).padStart(2, '0')}-${String(R.int(1, 28)).padStart(2, '0')}`, tid,
           ...vals, avg, R.int(40, 80), R.int(30, 65), R.int(40, 70), R.int(30, 60), clamp(avg + (age <= 22 ? R.int(2, 10) : R.int(0, 3)), avg, 70));
         insS.run(id); id++;
       }

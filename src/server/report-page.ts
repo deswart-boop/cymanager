@@ -3,6 +3,7 @@ import { esc, eur, flag } from './ui.ts';
 import type { Season } from '../game/season.ts';
 import { monthName, type MonthReport } from '../game/monthreport.ts';
 import { CAT_NL } from './economy-pages.ts';
+import { Y, NY } from '../game/year.ts';
 
 export function monthReportPage(s: Season, r: MonthReport, months: string[]) {
   const i = months.indexOf(r.month);
@@ -18,7 +19,7 @@ export function monthReportPage(s: Season, r: MonthReport, months: string[]) {
       <tr><td>Kas begin maand</td><td class="num">${signed(r.fin.start)}</td></tr><tr><td>Kas eind maand</td><td class="num">${signed(r.fin.end)}</td></tr>
       ${r.fin.income.map(([c, a]) => `<tr><td class="muted">+ ${CAT_NL[c] ?? c}</td><td class="num ok">${eur(a)}</td></tr>`).join('')}
       ${r.fin.expense.map(([c, a]) => `<tr><td class="muted">− ${CAT_NL[c] ?? c}</td><td class="num">${eur(-a)}</td></tr>`).join('')}
-      <tr><td>Salarisruimte 2027 / 2028</td><td class="num">${signed(r.fin.room27)} / ${signed(r.fin.room28)}</td></tr></table></div>
+      <tr><td>Salarisruimte ${Y()} / ${NY()}</td><td class="num">${signed(r.fin.room27)} / ${signed(r.fin.room28)}</td></tr></table></div>
     <div class="card c6"><h3>🏛 Bestuur <a href="/spel/bestuur">→</a></h3><p>Tevredenheid <b>${r.board.trust}</b> (${esc(r.board.name)}) ${r.board.delta ? `<span class="${r.board.delta > 0 ? 'ok' : 'warn'}">${r.board.delta > 0 ? '▲' : '▼'} ${Math.abs(r.board.delta)}</span>` : ''} · ${esc(r.board.onTrack)}</p>
       ${r.board.goals.map(g => `<div class="goal"><b>${g.done ? '✅' : '🎯'} ${esc(g.label)}</b><div class="muted">${esc(g.text)}</div></div>`).join('')}${r.board.requests.length ? li(r.board.requests, '') : ''}</div>
     <div class="card c6"><h3>🔭 Scouting <a href="/spel/scouting">→</a></h3>${r.scout.done.length ? `<b>Afgerond</b>${li(r.scout.done, '')}` : ''}${r.scout.running.length ? `<b>Loopt nog</b>${li(r.scout.running, '')}` : ''}

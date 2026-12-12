@@ -264,3 +264,11 @@ CREATE TABLE IF NOT EXISTS monthly_reports (month TEXT PRIMARY KEY, date TEXT, d
 -- v0.12: trainingsplan
 CREATE TABLE IF NOT EXISTS training_blocks (id INTEGER PRIMARY KEY, rider_id INTEGER NOT NULL, kind TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, by TEXT);
 CREATE TABLE IF NOT EXISTS rider_flags (race_id TEXT NOT NULL, rider_id INTEGER NOT NULL, quit INTEGER NOT NULL DEFAULT 0, leave_after INTEGER, PRIMARY KEY (race_id, rider_id));   -- v0.12: afstappen na het werk / verlaat de koers na etappe X
+-- v0.13: meerdere seizoenen
+CREATE TABLE IF NOT EXISTS career (year INTEGER NOT NULL, team_id TEXT, goals_done INTEGER, goals_total INTEGER, trust INTEGER, rep INTEGER, note TEXT, PRIMARY KEY (year, team_id));
+CREATE TABLE IF NOT EXISTS pending_moves (rider_id INTEGER PRIMARY KEY, team_id TEXT, salary INTEGER, until INTEGER);   -- overgangen die bij de jaarwissel ingaan
+CREATE TABLE IF NOT EXISTS season_archive (year INTEGER PRIMARY KEY, team_id TEXT, data TEXT, html TEXT);
+CREATE TABLE IF NOT EXISTS hist_finance (team_id TEXT, date TEXT, category TEXT, amount REAL, description TEXT, race_id TEXT);
+CREATE TABLE IF NOT EXISTS hist_sponsors (team_id TEXT, year INTEGER, slot TEXT, brand TEXT, quality INTEGER, cash INTEGER, material INTEGER, until INTEGER, status TEXT);
+CREATE TABLE IF NOT EXISTS hist_races (year INTEGER NOT NULL, id TEXT NOT NULL, name TEXT, class TEXT, country TEXT, start_date TEXT, end_date TEXT, is_stage_race INTEGER, stage_count INTEGER, PRIMARY KEY (year, id));
+CREATE TABLE IF NOT EXISTS hist_teams (year INTEGER NOT NULL, id TEXT NOT NULL, name TEXT, class TEXT, country TEXT, PRIMARY KEY (year, id));

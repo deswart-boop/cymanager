@@ -9,6 +9,7 @@ import { addDays, daysBetween } from '../import/util.ts';
 import { BLOCKS, type Block, blocksOf, blockAt, addBlock, clearBlocks, planTowards, formProjection } from '../game/training.ts';
 import { FOCUS, focusOf, setFocus } from '../game/development.ts';
 import { CAMP_PLACES, bookCamp, staffQ, delegationMode } from '../game/economy.ts';
+import { Y, D } from '../game/year.ts';
 
 const nl = (d: string) => { const M = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']; return `${+d.slice(8)} ${M[+d.slice(5, 7) - 1]}`; };
 const monday = (d: string) => { const wd = (new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7; return addDays(d, -wd); };
@@ -20,7 +21,7 @@ export function registerTraining(app: Hono, getSeason: () => Season | null, gpag
     const s = need(); if (!s) return c.redirect('/spel');
     const team = s.teams.get(s.focus!)!;
     const riders = team.riders.map(id => ({ r: s.riders.get(id)!, st: s.state.get(id)! })).sort((a, b) => b.r.avg - a.r.avg);
-    const frac = Math.max(0.05, Math.min(1, daysBetween('2027-01-01', s.date) / 365));
+    const frac = Math.max(0.05, Math.min(1, daysBetween(D('01-01'), s.date) / 365));
     const races = (id: number) => (s.db.prepare(`SELECT ra.id, ra.name, ra.start_date, ra.end_date FROM races ra WHERE ra.id IN (SELECT race_id FROM player_selection WHERE rider_id = ?) OR ra.id IN (SELECT race_id FROM startlist WHERE rider_id = ?) ORDER BY ra.start_date`).all(id, id) as any[]);
     const teamRaces = s.db.prepare(`SELECT ra.id, ra.name, ra.class, ra.start_date FROM entries e JOIN races ra ON ra.id = e.race_id WHERE e.team_id = ? AND ra.start_date > ? ORDER BY ra.start_date`).all(s.focus, addDays(s.date, 8)) as any[];
     const mode = delegationMode(s.db, 'trainingsplan');
@@ -71,7 +72,7 @@ export function registerTraining(app: Hono, getSeason: () => Season | null, gpag
     // ---------------- kampen
     const camps = s.db.prepare('SELECT * FROM camps ORDER BY start DESC').all() as any[];
     const kampen = `<div class="card"><h3>Trainingskamp boeken</h3><form method="post" action="/spel/kamp"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-        <select name="place">${CAMP_PLACES.map(([p, cost]) => `<option value="${esc(p)}">${esc(p)} (± ${eur(cost)} p.p./dag)</option>`).join('')}</select><input type="date" name="start" value="${addDays(s.date, 7)}" min="${addDays(s.date, 3)}" max="2027-12-20"></div>
+        <select name="place">${CAMP_PLACES.map(([p, cost]) => `<option value="${esc(p)}">${esc(p)} (± ${eur(cost)} p.p./dag)</option>`).join('')}</select><input type="date" name="start" value="${addDays(s.date, 7)}" min="${addDays(s.date, 3)}" max="${Y()}-12-20"></div>
         <div style="max-height:200px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:8px">${riders.map(({ r }) => `<label style="display:block"><input type="checkbox" name="r" value="${r.id}"> ${esc(r.name)} <span class="muted">${r.avg}</span></label>`).join('')}</div>
         <button>Boek 10 dagen</button></form>
       <p class="muted" style="font-size:12px">Renners op kamp zijn niet beschikbaar voor koersen. Na afloop: betere vorm (hoogte werkt het best, een goede trainer versterkt het effect). Een kamp telt in het plan als hoogtestage.</p>

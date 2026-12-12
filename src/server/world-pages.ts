@@ -7,6 +7,7 @@ import type { Season } from '../game/season.ts';
 import { TYPES } from '../game/scouting.ts';
 import { isScouted } from '../game/economy.ts';
 import { COUNTRY_NL } from '../game/world.ts';
+import { Y } from '../game/year.ts';
 
 interface Ctx {
   getSeason: () => Season | null; gpage: (t: string, s: Season, b: string, f?: string) => string; nlDate: (d: string) => string;
@@ -37,7 +38,7 @@ export function registerWorld(app: Hono, { getSeason, gpage, rlink, tlink, rng }
     const s = getSeason(); if (!s) return c.redirect('/spel');
     const q = c.req.query();
     const pts = new Map((s.db.prepare('SELECT rider_id, sum(points) p FROM uci_points GROUP BY rider_id').all() as any[]).map(x => [x.rider_id, x.p]));
-    const rows = s.db.prepare(`SELECT r.*, COALESCE(t.class, 'FA') cls FROM riders r LEFT JOIN teams t ON t.id = r.team_id`).all() as any[];
+    const rows = s.db.prepare(`SELECT r.*, COALESCE(t.class, 'FA') cls FROM riders r LEFT JOIN teams t ON t.id = r.team_id WHERE r.team_id IS NULL OR r.team_id != '_gestopt'`).all() as any[];
     const known = new Set((s.db.prepare('SELECT rider_id FROM prospect_known').all() as any[]).map(x => x.rider_id));
     const zoek = (q.zoek ?? '').trim().toLowerCase();
     const list = rows.filter(r => {
@@ -48,7 +49,7 @@ export function registerWorld(app: Hono, { getSeason, gpage, rlink, tlink, rng }
       if (q.klasse && (q.klasse === 'FA' ? r.team_id != null : r.cls !== q.klasse)) return false;
       if (q.land && r.nation !== q.land) return false;
       if (q.lft && sr.age > +q.lft) return false;
-      if (q.contract === '2027' && !(r.team_id && r.contract_until <= 2027)) return false;
+      if (q.contract === `${Y()}` && !(r.team_id && r.contract_until <= Y())) return false;
       return true;
     }).map(r => {
       const tkeys = q.type ? TYPES[q.type]?.[1] : null;
@@ -68,11 +69,11 @@ export function registerWorld(app: Hono, { getSeason, gpage, rlink, tlink, rng }
       <label>Land <select name="land"><option value="">alle</option>${nations.map(([k, v]) => `<option value="${k}"${q.land === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
       <label>Type <select name="type"><option value="">alle</option>${Object.entries(TYPES).map(([k, [l]]) => `<option value="${k}"${q.type === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>Max. leeftijd <input type="number" name="lft" value="${esc(q.lft)}" style="width:60px"></label>
-      <label><input type="checkbox" name="contract" value="2027"${q.contract === '2027' ? ' checked' : ''}> contract loopt af in 2027</label><button>Filter</button>${Object.keys(q).length ? ' <a href="/spel/renners">wissen</a>' : ''}</form>
+      <label><input type="checkbox" name="contract" value="${Y()}"${q.contract === `${Y()}` ? ' checked' : ''}> contract loopt af in ${Y()}</label><button>Filter</button>${Object.keys(q).length ? ' <a href="/spel/renners">wissen</a>' : ''}</form>
     <table><tr><th>Renner</th><th>Ploeg</th><th>Klasse</th><th class="num">Lft</th><th class="num">Gem</th><th>Type</th><th class="num">Potentie</th><th class="num">UCI</th><th class="num">Contract</th></tr>
     ${shown.map(({ r, sr, p }) => `<tr${r.team_id === s.focus ? ' class="mine"' : ''}><td>${rlink(r.id, sr.name, r.nation)}${isScouted(s, r.id) ? ' <span title="Gescout">✓</span>' : ''}</td>
       <td>${r.team_id ? tlink(r.team_id, sr.teamName) : '<span class="pill start">vrij</span>'}</td><td>${r.cls === 'FA' ? '' : CLASS[r.cls] ?? r.cls}</td><td class="num">${sr.age}</td>
       <td class="num">${rng(s, r.id, 'average', r.average)}</td>${typeCell(r)}<td class="num">${rng(s, r.id, 'potential', r.potential)}</td>
-      <td class="num">${p}</td><td class="num">${r.team_id ? (r.contract_until <= 2027 ? `<span class="pill req">${r.contract_until}</span>` : r.contract_until) : '–'}</td></tr>`).join('')}</table>`));
+      <td class="num">${p}</td><td class="num">${r.team_id ? (r.contract_until <= Y() ? `<span class="pill req">${r.contract_until}</span>` : r.contract_until) : '–'}</td></tr>`).join('')}</table>`));
   });
 }

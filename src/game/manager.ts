@@ -19,6 +19,7 @@ export const DEADLINE_LEAD = 22; // reageren uiterlijk 22 dagen vooraf (een dag 
 export const SELECT_LEAD = 2;    // spelklok stopt 2 dagen voor een koers zonder selectie
 
 import { registrationBlock } from './founding.ts';
+import { Y } from './year.ts';
 export interface Goal { type: 'wins' | 'ita_rank' | 'pro_races' | 'breaks'; target: number; label: string }
 
 // ------------------------------------------------------------------ aanbiedingen
@@ -76,7 +77,7 @@ export function acceptOffer(db: DatabaseSync, offerId: number) {
   const set = db.prepare('INSERT OR REPLACE INTO game (key, value) VALUES (?, ?)');
   set.run('focus_team', o.team_id); set.run('control', 'speler'); set.run('phase', 'spel');
   const og = JSON.parse(o.goals);
-  const contract = { team: o.team_id, until: 2027, salary: o.salary, budget: o.budget, goals: og.goals, breakdown: og.budget };
+  const contract = { team: o.team_id, until: Y(), salary: o.salary, budget: o.budget, goals: og.goals, breakdown: og.budget };
   set.run('contract', JSON.stringify(contract));
   const seed = +(db.prepare("SELECT value FROM game WHERE key = 'seed'").get() as any).value;
   setupEconomy(db, seed, o.team_id, contract);
@@ -272,6 +273,8 @@ export function pendingDecisions(s: Season) {
     for (const q of s.db.prepare("SELECT * FROM stage_away WHERE status = 'gevraagd'").all() as any[])
       out.push({ kind: 'renner', raceId: String(q.rider_id), title: `Stageverzoek ${s.riders.get(q.rider_id)?.name}`, due: addDays(q.asked, 7) });
   }
+  const mo = (s.db.prepare("SELECT value FROM game WHERE key = 'mgr_offer'").get() as any)?.value;
+  if (mo) out.push({ kind: 'bestuur', raceId: '', title: 'Nieuw contract van het bestuur', due: `${s.date.slice(0, 4)}-12-31` });
   return out.sort((a, b) => a.due.localeCompare(b.due));
 }
 

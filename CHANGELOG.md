@@ -1,5 +1,19 @@
 # Wat is nieuw
 
+## 0.13.0 – de jaarwissel
+- **Het spel loopt door na 2027.** In de nacht van 31 december op 1 januari begint het nieuwe seizoen, met een overzicht in je Postvak
+- **Seizoensevaluatie op 12 december**: per gehaald doel +4 tevredenheid, per gemist doel −5. Loopt je contract af, dan biedt het bestuur een nieuw contract aan (Tekenen of Weggaan, op de pagina Bestuur en in het Postvak; niet gereageerd = getekend), of het verlengt niet
+- **Ontslag**: twee maanden op rij een zeer lage tevredenheid (eerst een waarschuwing) en je bent je baan kwijt. Je krijgt aanbiedingen van andere Italiaanse ploegen en stapt meteen over. Hetzelfde als je zelf weggaat of niet verlengd wordt
+- **Renners**: vertrekkers en aanwinsten gaan over, verlengingen gaan in, aflopende contracten worden vrije renners, stagiaires zonder contract gaan terug naar hun club. Oudere renners stoppen (vaker zonder contract); elk jaar komt er een nieuwe lichting jonge renners, met af en toe een groot talent. Winterontwikkeling: jong groeit, oud gaat achteruit
+- **AI-ploegen** vullen in de winter hun selectie aan met vrije renners en talenten; grote ploegen kiezen eerst
+- **Contracten gedelegeerd**: op 15 november verlengt de ploegleider renners en staf die de moeite waard zijn. Op 1 december een laatste herinnering voor aflopende contracten
+- **Staf**: verlengingen gaan in, wie niet verlengd is vertrekt; mis je een ploegleider, trainer, soigneur of mecanicien, dan neemt het bestuur iemand aan
+- **Sponsors** met een aflopend contract verlengen (afhankelijk van aanzien en doelen) of stoppen; stopt de hoofdsponsor, dan liggen er meteen twee nieuwe aanbiedingen
+- **Begroting en doelen** voor het nieuwe jaar volgen de inkomsten en je resultaten. Een tekort vult het bestuur (deels) aan, maar dat kost tevredenheid. Aanzien neemt deels mee van vorig seizoen
+- **Kalender**: elk jaar dezelfde koersen, 52 of 53 weken later (zelfde weekdag)
+- **Alles blijft bewaard**: seizoensrapport per jaar (Seizoen → kies het jaar), carrièreoverzicht op Bestuur, en op de rennerspagina (Uitslagen) een tabel per seizoen
+- Knop "⏭ naar 2028" in de bovenbalk na de laatste koersen
+
 ## 0.12.1
 - Overal doorklikken: namen van renners en ploegen zijn op alle spelpagina's klikbaar, ook in lopende tekst (koersverslagen, La Gazzetta, Postvak, maandrapport, seizoensrapport)
 - Voorpagina: het ploegblok heeft geen kopregel meer (naam, klasse, budget); het kleurige logo staat nu in de bovenbalk naast de ploegnaam

@@ -8,12 +8,13 @@ import { salaryView } from '../game/scouting.ts';
 import { isScouted } from '../game/economy.ts';
 import { rng, hashSeed } from '../import/util.ts';
 import { offerBuy, offerNext, pendingOffer, TYPES, startProspectScout, capacity, riderRow } from '../game/scouting.ts';
-import { nextBlocked, nextFee, nextSalaryAsk, isIncoming, roster2028, signsElsewhereOn } from '../game/market.ts';
-import { salaryRoom, roomLine, trust, TRUST_NAME, requestBlocked, requestMore, REASONS, YEAR, boardBlocks, satisfactionFactors } from '../game/board.ts';
+import { nextBlocked, nextFee, nextSalaryAsk, isIncoming, rosterNext, signsElsewhereOn } from '../game/market.ts';
+import { salaryRoom, roomLine, trust, TRUST_NAME, requestBlocked, requestMore, REASONS, boardBlocks, satisfactionFactors } from '../game/board.ts';
 import { latestReport, reportFresh, RATING_NL } from '../game/reports.ts';
 import { goalProgress } from '../game/manager.ts';
 import { clauseOf, buyBlocked, buyAsk, buySalaryAsk, marketValue, isStagiaire, stageBlocked, takeStagiaire, stageRequest, answerStageRequest, isKnownProspect,
-  isReleased, inWindow, CONTI_WINDOW, DIRECT_WINDOW, STAGE_FROM, STAGE_MAX, mk } from '../game/market.ts';
+  isReleased, inWindow, contiWindow, directWindow, stageFrom, STAGE_MAX, mk } from '../game/market.ts';
+import { Y, NY, D } from '../game/year.ts';
 
 const nl = (d: string) => { const M = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']; return `${+d.slice(8)} ${M[+d.slice(5, 7) - 1]}`; };
 const ghost = 'background:transparent;border:1px solid var(--acc);color:var(--acc)';
@@ -54,13 +55,13 @@ export function marketBox(s: Season, id: number) {
   }
   if (r.teamClass === 'FA') return '';
   const inc = isIncoming(s, id);
-  if (inc) return `<div class="offerbox"><span class="pill start">➜ komt in 2028</span> ${esc(r.name)} tekende op ${nl(inc.signed)} en komt per 1 januari 2028 naar jullie: ${eur(inc.salary)} per jaar t/m ${inc.until}${inc.fee ? `, afkoopsom ${eur(inc.fee)}` : ''}.</div>`;
+  if (inc) return `<div class="offerbox"><span class="pill start">➜ komt in ${NY()}</span> ${esc(r.name)} tekende op ${nl(inc.signed)} en komt per 1 januari ${NY()} naar jullie: ${eur(inc.salary)} per jaar t/m ${inc.until}${inc.fee ? `, afkoopsom ${eur(inc.fee)}` : ''}.</div>`;
   const pend = pendingOffer(s, id);
   if (pend) return '';
   const no = buyBlocked(s, id);
   const nb = nextBlocked(s, id);
   if (no && !nb) return nextForm(s, id) + `<p class="muted" style="margin-top:6px;font-size:12px">Hem meteen overnemen kan niet: ${esc(no)}.</p>`;
-  if (no) return `<p class="muted" style="margin-top:10px">Overnemen: ${esc(no)}.${nb && s.date >= '2027-08-01' ? ` Voor 2028: ${esc(nb)}.` : ''}</p>`;
+  if (no) return `<p class="muted" style="margin-top:10px">Overnemen: ${esc(no)}.${nb && s.date >= D('08-01') ? ` Voor ${NY()}: ${esc(nb)}.` : ''}</p>`;
   // voorinvullen met een schatting (exact pas na scouten)
   const R = rng(hashSeed(`${s.seed}-koopvoorstel-${id}`)); const exact = isScouted(s, id);
   const fee = Math.round(buyAsk(s, id) * (exact ? 1 : R.range(0.85, 1.15)) / 1000) * 1000;
@@ -69,7 +70,7 @@ export function marketBox(s: Season, id: number) {
   return `<form method="post" action="/spel/koop/${id}" class="f" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Overnemen${isReleased(s, id) ? ' (mag gratis weg)' : ''}:</b>
     <label>afkoopsom € <input type="number" name="som" step="1000" min="0" value="${fee}" style="width:100px"></label>
     <label>salaris € <input type="number" name="salaris" step="500" min="1000" value="${sal}" style="width:100px"> per jaar</label>
-    <label>t/m <select name="tm"><option>2027</option><option selected>2028</option><option>2029</option></select></label>
+    <label>t/m <select name="tm"><option>${Y()}</option><option selected>${NY()}</option><option>${NY() + 1}</option></select></label>
     ${clauseInput(s, id)}
     <button class="cta">Bod doen</button><span class="muted" style="font-size:12px">${exact ? 'Bedragen volgens je scout. ' : 'Ingevuld met een schatting; laat hem scouten voor betere bedragen. '}${esc(s.teams.get(r.teamId)?.name ?? '')} en de renner beslissen binnen 4–10 dagen. Venster t/m 15 juli. Zaakwaarnemer: 5% van het eerste jaarsalaris.</span></form>`;
 }
@@ -80,15 +81,15 @@ function nextForm(s: Season, id: number) {
   const R = rng(hashSeed(`${s.seed}-volgendvoorstel-${id}`)); const exact = isScouted(s, id);
   const sal = Math.round(nextSalaryAsk(s, id) * (exact ? 1 : R.range(0.88, 1.12)) / 500) * 500;
   const feeV = fee ? Math.round(fee * (exact ? 1 : R.range(0.85, 1.15)) / 1000) * 1000 : 0;
-  const expiring = (riderRow(s, id).contract_until ?? 2027) <= 2027;
+  const expiring = (riderRow(s, id).contract_until ?? Y()) <= Y();
   const on = expiring ? signsElsewhereOn(s, id) : null;
-  return `<form method="post" action="/spel/volgend/${id}" class="f" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Contract voor 2028:</b>
+  return `<form method="post" action="/spel/volgend/${id}" class="f" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Contract voor ${NY()}:</b>
     ${fee ? `<label>afkoopsom € <input type="number" name="som" step="1000" min="0" value="${feeV}" style="width:100px"></label>` : '<span class="pill start">geen afkoopsom (contract loopt af)</span><input type="hidden" name="som" value="0">'}
     <label>salaris € <input type="number" name="salaris" step="500" min="1000" value="${sal}" style="width:100px"> per jaar</label>
-    <label>t/m <select name="tm"><option>2028</option><option selected>2029</option><option>2030</option></select></label>
+    <label>t/m <select name="tm"><option>${NY()}</option><option selected>${NY() + 1}</option><option>${NY() + 2}</option></select></label>
     ${clauseInput(s, id)}<button class="cta">Aanbieden</button>
-    <span class="muted" style="font-size:12px">Hij rijdt dit seizoen uit bij ${esc(r.teamName)} en komt op 1 januari. ${expiring ? `Andere ploegen willen hem ook${on ? ' – wacht niet te lang' : ''}.` : `${esc(r.teamName)} moet akkoord gaan met de afkoopsom.`} Selectie 2028: ${roster2028(s)} van 16.</span></form>
-    <div class="muted" style="font-size:12px;margin-top:4px">${roomLine(s, sal, 2029, undefined, 2028)}</div>`;
+    <span class="muted" style="font-size:12px">Hij rijdt dit seizoen uit bij ${esc(r.teamName)} en komt op 1 januari. ${expiring ? `Andere ploegen willen hem ook${on ? ' – wacht niet te lang' : ''}.` : `${esc(r.teamName)} moet akkoord gaan met de afkoopsom.`} Selectie ${NY()}: ${rosterNext(s)} van 16.</span></form>
+    <div class="muted" style="font-size:12px;margin-top:4px">${roomLine(s, sal, (NY() + 1), undefined, NY())}</div>`;
 }
 
 /** Scoutrapport (tekst + tabel) op de rennerspagina */
@@ -104,20 +105,20 @@ export function reportCard(s: Season, id: number) {
 
 /** Salarisruimte (dit seizoen en 2028) */
 export function roomCard(s: Season, cls = 'c6') {
-  const a = salaryRoom(s, YEAR), b = salaryRoom(s, YEAR + 1);
+  const a = salaryRoom(s, Y()), b = salaryRoom(s, Y() + 1);
   const f = (v: number) => v === 0 ? '–' : v < 0 ? `− ${eur(-v)}` : eur(v);
   const cell = (v: number, strong: boolean) => strong ? `<b style="color:${v < 0 ? '#ff7a7a' : 'var(--ok,#6fdc8c)'}">${f(v)}</b>` : f(v);
   const row = (l: string, x: number, y: number, strong = false) => `<tr><td>${strong ? '<b>' + l + '</b>' : l}</td><td class="num">${cell(x, strong)}</td><td class="num">${cell(y, strong)}</td></tr>`;
-  return `<div class="card ${cls}" id="salaris"><h3>Salarisruimte</h3><table><tr><th></th><th class="num">${YEAR}</th><th class="num">${YEAR + 1}</th></tr>
+  return `<div class="card ${cls}" id="salaris"><h3>Salarisruimte</h3><table><tr><th></th><th class="num">${Y()}</th><th class="num">${Y() + 1}</th></tr>
     ${row('Rennersbudget bestuur', a.budget, b.budget)}${row('Salarissen', -a.pay, -b.pay)}${row('Gereserveerd (bedenktijd)', -a.reserved, -b.reserved)}${row('Ruimte', a.room, b.room, true)}</table>
-    <p class="muted" style="font-size:12px">${YEAR + 1}: vertrekkers tellen niet mee, verlengingen met hun nieuwe salaris, aanwinsten voor ${YEAR + 1} wel. Het budget voor ${YEAR + 1} is voorlopig gelijk aan dit jaar. Over het budget heen mag: het verschil komt uit de kas, maar het bestuur kijkt mee. <a href="/spel/bestuur#salaris">Meer ruimte vragen bij het bestuur →</a></p></div>`;
+    <p class="muted" style="font-size:12px">${Y() + 1}: vertrekkers tellen niet mee, verlengingen met hun nieuwe salaris, aanwinsten voor ${Y() + 1} wel. Het budget voor ${Y() + 1} is voorlopig gelijk aan dit jaar. Over het budget heen mag: het verschil komt uit de kas, maar het bestuur kijkt mee. <a href="/spel/bestuur#salaris">Meer ruimte vragen bij het bestuur →</a></p></div>`;
 }
 
 /** Aanwinsten voor 2028 */
 export function incomingCard(s: Season, rlink: (id: number, name: string, nation?: string | null) => string) {
   const rows = s.db.prepare('SELECT * FROM incoming ORDER BY signed').all() as any[];
   if (!rows.length) return '';
-  return `<div class="card c12"><h3>Komt in 2028 <span>${rows.length} renner${rows.length > 1 ? 's' : ''} · selectie 2028: ${roster2028(s)} van 16</span></h3><table><tr><th>Renner</th><th>Komt van</th><th class="num">Lft</th><th class="num">Gem</th><th class="num">Salaris</th><th class="num">t/m</th><th class="num">Afkoopsom</th></tr>
+  return `<div class="card c12"><h3>Komt in ${NY()} <span>${rows.length} renner${rows.length > 1 ? 's' : ''} · selectie ${NY()}: ${rosterNext(s)} van 16</span></h3><table><tr><th>Renner</th><th>Komt van</th><th class="num">Lft</th><th class="num">Gem</th><th class="num">Salaris</th><th class="num">t/m</th><th class="num">Afkoopsom</th></tr>
     ${rows.map(x => { const r = s.riders.get(x.rider_id); return r ? `<tr><td>${rlink(r.id, r.name, r.nation)}</td><td>${esc(s.teams.get(x.from_team)?.name ?? '')}</td><td class="num">${r.age}</td><td class="num">${r.avg}</td><td class="num">${eur(x.salary)}</td><td class="num">${x.until}</td><td class="num">${x.fee ? eur(x.fee) : '–'}</td></tr>` : ''; }).join('')}</table></div>`;
 }
 
@@ -127,17 +128,17 @@ export function boardCard(s: Season) {
   const log = s.db.prepare('SELECT * FROM board_log ORDER BY id DESC LIMIT 6').all() as any[];
   const reqs = s.db.prepare('SELECT * FROM board_requests ORDER BY id DESC LIMIT 6').all() as any[];
   const riders = s.teams.get(s.focus!)!.riders.map(id => s.riders.get(id)!).sort((a, b) => b.avg - a.avg);
-  const room = salaryRoom(s, YEAR).room;
+  const room = salaryRoom(s, Y()).room;
   const hist = (s.db.prepare('SELECT date, value FROM board_log ORDER BY id').all() as any[]);
-  const pts = [{ date: '2027-01-01', value: 60 }, ...hist, { date: s.date, value: t }];
+  const pts = [{ date: D('01-01'), value: 60 }, ...hist, { date: s.date, value: t }];
   const W = 420, H = 70, xs = (i: number) => 8 + i * (W - 16) / Math.max(1, pts.length - 1), ys = (v: number) => H - 6 - v * (H - 12) / 100;
   return `<div class="card c5"><h3>Tevredenheid van het bestuur</h3><div style="display:flex;gap:20px;align-items:center"><div class="huge" style="font-size:46px">${t}</div><div><b>${TRUST_NAME(t)}</b><div class="bar" style="width:200px"><i class="${t >= 50 ? 'ok' : ''}" style="width:${t}%;${t < 30 ? 'background:#ff7a7a' : ''}"></i></div></div></div>
     ${pts.length > 2 ? `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;margin-top:8px"><polyline fill="none" stroke="var(--gold)" stroke-width="2" points="${pts.map((p, i) => `${xs(i).toFixed(1)},${ys(p.value).toFixed(1)}`).join(' ')}"/></svg>` : ''}
     <table style="margin-top:8px">${satisfactionFactors(s).map(f => `<tr><td>${f.good ? '✅' : '⚠️'} ${f.label}</td><td class="muted" style="white-space:normal">${esc(f.text)}</td></tr>`).join('')}</table>
     ${boardBlocks(s) ? '<p class="warn">Het bestuur keurt geen nieuwe contracten goed tot de salarissen weer binnen het budget vallen.</p>' : ''}
     ${log.length ? `<details style="margin-top:8px"><summary class="muted">Laatste veranderingen</summary><ul class="list" style="font-size:13px">${log.map(l => `<li>${nl(l.date)}: ${l.value} – ${esc(l.why)}</li>`).join('')}</ul></details>` : ''}
-    <p class="muted" style="font-size:12px">Elke maand telt mee: doelen op schema (+1) of achter (−1), salarissen boven het budget en een rode kas (−). Aan het eind van het seizoen volgt de echte beoordeling (fase 6). Cijfers staan op <a href="/spel/financien">Financiën</a>.</p></div>
-    <div class="card c12" id="salaris"><h3>Meer salarisruimte vragen <span>huidige ruimte ${YEAR}: ${room < 0 ? `<b style="color:#ff7a7a">− ${eur(-room)}</b>` : eur(room)} · <a href="/spel/financien?tab=salarissen">details</a></span></h3>
+    <p class="muted" style="font-size:12px">Elke maand telt mee: doelen op schema (+1) of achter (−1), salarissen boven het budget en een rode kas (−). Op 12 december volgt de seizoensevaluatie: per gehaald doel +4, per gemist doel −5, en een besluit over je contract. Cijfers staan op <a href="/spel/financien">Financiën</a>.</p></div>
+    <div class="card c12" id="salaris"><h3>Meer salarisruimte vragen <span>huidige ruimte ${Y()}: ${room < 0 ? `<b style="color:#ff7a7a">− ${eur(-room)}</b>` : eur(room)} · <a href="/spel/financien?tab=salarissen">details</a></span></h3>
     ${no ? `<p class="muted">${esc(no)}.</p>` : `<form method="post" action="/spel/bestuur/verzoek" class="filterbar" style="margin:0">
       <label>Bedrag € <input type="number" name="bedrag" step="1000" min="1000" value="${Math.max(5000, Math.round(-Math.min(0, room) / 1000) * 1000 + 5000)}" style="width:110px"> per jaar</label>
       <label>Reden <select name="reden">${Object.entries(REASONS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
@@ -155,10 +156,10 @@ export function marketCard(s: Season, rlink: (id: number, name: string, nation?:
   const offers = s.db.prepare("SELECT * FROM contract_offers WHERE kind = 'koop' ORDER BY id DESC LIMIT 10").all() as any[];
   const bids = s.db.prepare("SELECT * FROM transfer_bids ORDER BY id DESC LIMIT 8").all() as any[];
   return `<div class="card c12" id="markt"><h3>Transfermarkt</h3><ul class="list" style="font-size:14px">
-    ${win(CONTI_WINDOW, 'renners van andere Continental-ploegen overnemen, en profs die hun WorldTeam of ProTeam gratis laat gaan (UCI: alleen in deze periode naar een Continental-ploeg)')}
-    ${win(DIRECT_WINDOW, 'registratieperiode: grotere ploegen kunnen jouw renners meteen meenemen; daarna geldt een bod voor volgend seizoen')}
-    ${win([STAGE_FROM, '2027-12-31'], `max. ${STAGE_MAX} stagiaires uit Italiaanse clubs (.1- en .2-koersen)`)}
-    <li class="muted">Vanaf juni tonen grotere ploegen interesse in renners met een aflopend contract; overnamebiedingen vanaf 1 augustus. Overnames voor volgend seizoen komen in fase 6.</li></ul>
+    ${win(contiWindow(), 'renners van andere Continental-ploegen overnemen, en profs die hun WorldTeam of ProTeam gratis laat gaan (UCI: alleen in deze periode naar een Continental-ploeg)')}
+    ${win(directWindow(), 'registratieperiode: grotere ploegen kunnen jouw renners meteen meenemen; daarna geldt een bod voor volgend seizoen')}
+    ${win([stageFrom(), D('12-31')], `max. ${STAGE_MAX} stagiaires uit Italiaanse clubs (.1- en .2-koersen)`)}
+    <li class="muted">Vanaf juni tonen grotere ploegen interesse in renners met een aflopend contract; overnamebiedingen vanaf 1 augustus. Overstappen gaan in op 1 januari.</li></ul>
     ${rel.length ? `<h4 style="margin:10px 0 4px">Profs die gratis weg mogen</h4><table><tr><th>Renner</th><th>Ploeg</th><th class="num">Lft</th><th class="num">Gem</th></tr>${rel.map(x => { const r = s.riders.get(x.rider_id); return r ? `<tr><td>${rlink(r.id, r.name, r.nation)}${r.teamId === s.focus ? ' <span class="pill done">bij jou</span>' : ''}</td><td>${esc(s.teams.get(x.team_id)?.name ?? '')}</td><td class="num">${r.age}</td><td class="num">${r.avg}</td></tr>` : ''; }).join('')}</table>` : ''}
     ${offers.length ? `<h4 style="margin:10px 0 4px">Jouw overnamebiedingen</h4><table>${offers.map(o => { const r = s.riders.get(o.rider_id); return `<tr><td>${r ? rlink(r.id, r.name, r.nation) : ''}</td><td class="num">${eur(o.fee)}</td><td class="num">${eur(o.salary)}/jr t/m ${o.until}</td><td><span class="pill ${o.status === 'getekend' ? 'start' : o.status === 'bedenktijd' ? 'req' : 'no'}">${esc(o.status)}</span> <span class="muted">${esc(o.answer ?? '')}</span></td></tr>`; }).join('')}</table>` : ''}
     ${bids.length ? `<h4 style="margin:10px 0 4px">Biedingen op jouw renners</h4><table>${bids.map(b => { const r = s.riders.get(b.rider_id); return `<tr><td>${r ? rlink(r.id, r.name, r.nation) : ''}</td><td>${esc(s.teams.get(b.team_id)?.name ?? '')}</td><td class="num">${b.fee ? eur(b.fee) : 'aflopend contract'}</td><td>${b.direct ? 'meteen' : 'na het seizoen'}</td><td><span class="pill ${b.status === 'open' ? 'inv' : b.status === 'verkocht' || b.status === 'getekend' ? 'bad' : 'no'}">${esc(b.status)}</span></td></tr>`; }).join('')}</table>` : ''}</div>`;
@@ -176,7 +177,7 @@ export function prospectCard(s: Season, rlink: (id: number, name: string, nation
     ${known.length ? `<table style="margin-top:10px"><tr><th>Renner</th><th>Club</th><th class="num">Lft</th><th class="num">Gem</th><th class="num">Potentie</th><th></th></tr>
       ${known.map(row => { const r = s.riders.get(row.id); if (!r) return ''; const mine = r.teamId === s.focus; const no = mine ? null : stageBlocked(s, row.id);
         return `<tr><td>${rlink(row.id, r.name, r.nation)}</td><td>${mine ? '<span class="pill inv">🎓 stagiaire bij jou</span>' : esc(r.teamName)}</td><td class="num">${r.age}</td><td class="num">${rng(s, row.id, 'average', row.average)}</td><td class="num">${rng(s, row.id, 'potential', row.potential)}</td>
-          <td>${mine ? '' : no ? `<span class="muted" style="font-size:12px">${stag.length >= STAGE_MAX ? 'max. bereikt' : s.date < STAGE_FROM ? 'vanaf 1 aug' : esc(no)}</span>` : `<form method="post" action="/spel/stagiaire/${row.id}"><button>🎓 Als stagiaire</button></form>`}</td></tr>`; }).join('')}</table>` : '<p class="muted">Nog geen beloften gevonden.</p>'}</div>`;
+          <td>${mine ? '' : no ? `<span class="muted" style="font-size:12px">${stag.length >= STAGE_MAX ? 'max. bereikt' : s.date < stageFrom() ? 'vanaf 1 aug' : esc(no)}</span>` : `<form method="post" action="/spel/stagiaire/${row.id}"><button>🎓 Als stagiaire</button></form>`}</td></tr>`; }).join('')}</table>` : '<p class="muted">Nog geen beloften gevonden.</p>'}</div>`;
 }
 
 export function registerMarket(app: Hono, getSeason: () => Season | null) {
@@ -184,13 +185,13 @@ export function registerMarket(app: Hono, getSeason: () => Season | null) {
   app.post('/spel/koop/:id', async c => {
     const s = need(); if (!s) return c.redirect('/spel');
     const f = await c.req.parseBody(); const id = +c.req.param('id');
-    const res = offerBuy(s, id, Math.max(0, Math.round(+f.som || 0)), Math.round(+f.salaris || 0), +f.tm || 2028, parseClause(f.clausule));
+    const res = offerBuy(s, id, Math.max(0, Math.round(+f.som || 0)), Math.round(+f.salaris || 0), +f.tm || NY(), parseClause(f.clausule));
     return c.redirect(`/spel/renner/${id}?tab=contract&m=${encodeURIComponent(res.msg)}`);
   });
   app.post('/spel/volgend/:id', async c => {
     const s = need(); if (!s) return c.redirect('/spel');
     const f = await c.req.parseBody(); const id = +c.req.param('id');
-    const res = offerNext(s, id, Math.max(0, Math.round(+f.som || 0)), Math.round(+f.salaris || 0), +f.tm || 2029, parseClause(f.clausule));
+    const res = offerNext(s, id, Math.max(0, Math.round(+f.som || 0)), Math.round(+f.salaris || 0), +f.tm || (NY() + 1), parseClause(f.clausule));
     return c.redirect(`/spel/renner/${id}?tab=contract&m=${encodeURIComponent(res.msg)}`);
   });
   app.post('/spel/bestuur/verzoek', async c => {

@@ -2,6 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import type { SimRider, StageSpec } from './types.ts';
+import { D } from '../game/year.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 export function openDb(file = process.env.CYMANAGER_DB ?? path.join(ROOT, 'data/cymanager.db')) {
@@ -11,7 +12,7 @@ type Db = ReturnType<typeof openDb>;
 
 const RIDER_SQL = `SELECT r.*, COALESCE(t.name, 'Zonder ploeg') team_name FROM riders r LEFT JOIN teams t ON t.id = r.team_id`;
 
-export function toSimRider(row: any, seasonStart = '2027-01-01'): SimRider {
+export function toSimRider(row: any, seasonStart = D('01-01')): SimRider {
   const age = row.birthdate ? Math.floor((Date.parse(seasonStart) - Date.parse(row.birthdate)) / 31557600000) : 25;
   return {
     id: row.id, name: row.full_name, short: row.last_name || row.full_name.split(' ').slice(-1)[0], nation: row.nation,

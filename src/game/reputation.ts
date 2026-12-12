@@ -29,9 +29,12 @@ function computeRep(s: Season): Rep {
     { key: 'groot', label: 'Grote koersen', value: Math.min(15, big.length * 2 + bigTop * 1.5), max: 15, text: `${big.length} .Pro/WorldTour-koersen, ${bigTop}× top 10` },
     { key: 'zichtbaar', label: 'Zichtbaarheid', value: Math.min(15, breaks * 0.5 + podia * 1 + stageRepBonus(s)), max: 15, text: `${breaks}× in de vlucht, ${podia} podiumplaatsen${stageRepBonus(s) ? `, ${stageRepBonus(s) / 3}× talent op stage bij een grotere ploeg` : ''}` },
     { key: 'kas', label: 'Financiële gezondheid', value: bal >= 0 ? Math.min(10, bal / 15000) : Math.max(-15, bal / 8000), max: 10, text: bal >= 0 ? 'kas op orde' : 'de kas staat rood' },
-  ].map(p => ({ ...p, value: Math.round(p.value * 10) / 10 }));
-  const score = Math.max(0, Math.min(100, Math.round(parts.reduce((a, p) => a + p.value, 0))));
-  return { score, parts };
+  ];
+  const prev = +((s.db.prepare("SELECT value FROM game WHERE key = 'rep_prev'").get() as any)?.value ?? 0);
+  if (prev) parts.push({ key: 'vorig', label: 'Vorig seizoen', value: Math.min(20, prev * 0.3), max: 20, text: `aanzien vorig seizoen: ${prev}` });
+  const rounded = parts.map(p => ({ ...p, value: Math.round(p.value * 10) / 10 }));
+  const score = Math.max(0, Math.min(100, Math.round(rounded.reduce((a, p) => a + p.value, 0))));
+  return { score, parts: rounded };
 }
 /** Niveau voor drempels (staf, renners): 0 bescheiden, 1 groeiend, 2 gevestigd */
 export const repLevel = (score: number) => score >= 65 ? 2 : score >= 40 ? 1 : 0;

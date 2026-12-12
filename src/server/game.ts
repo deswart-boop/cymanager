@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import { autolink } from './autolink.ts';
+import { takeJob, jobReason, managerOffer, answerManagerOffer, contractOf } from '../game/career.ts';
 import { ownTeam, foundingPackages, acceptFounding, IT_REGIONS, FOUND_MIN, registrationBlock } from '../game/founding.ts';
 import { DatabaseSync } from 'node:sqlite';
 import type { Hono } from 'hono';
@@ -39,14 +40,20 @@ import { FOCUS, focusOf, setFocus } from '../game/development.ts';
 import { reputation, repLevel, REP_NAME } from '../game/reputation.ts';
 import { listMoments } from '../game/saves.ts';
 import { VERSION, latestVersion } from './version.ts';
+import { Y, NY, D, FIRST_YEAR } from '../game/year.ts';
 
 const SAVE = process.env.CYMANAGER_SAVE ?? 'seizoen';
 let season: Season | null = null;
 const getSeason = () => {
   if (season) return season;
   if (!fs.existsSync(savePath(SAVE))) return null;
-  return (season = new Season(SAVE));
+  season = new Season(SAVE);
+  season.beforeRollover = snapshot;
+  return season;
 };
+/** v0.13: het seizoensrapport bewaren vlak voor de jaarwissel (met links, zoals op het scherm) */
+let snapshot: (s: Season) => void = () => {};
+export const setSnapshot = (f: (s: Season) => void) => { snapshot = f; };
 const reload = () => { season?.close(); season = null; return getSeason(); };
 const closeSeason = () => { season?.close(); season = null; };
 
@@ -133,7 +140,7 @@ function namePills(s: Season, id: number) {
 /** Contractkolom: jaar links, daarachter de stand */
 function contractCell(s: Season, id: number, until: number) {
   const link = (txt: string, cls = '') => `<a href="/spel/renner/${id}?tab=contract" class="${cls}" style="font-size:12px">${txt}</a>`;
-  const yr = until <= 2027 ? `<span class="pill req" title="Contract loopt af na dit seizoen">${until}</span>` : `<span>${until}</span>`;
+  const yr = until <= Y() ? `<span class="pill req" title="Contract loopt af na dit seizoen">${until}</span>` : `<span>${until}</span>`;
   let st = '';
   const nx = s.db.prepare('SELECT until FROM contract_next WHERE rider_id = ?').get(id) as any;
   const l = leavingOf(s, id); const p = pendingOffer(s, id); const b = openBid(s, id);
@@ -142,7 +149,7 @@ function contractCell(s: Season, id: number, until: number) {
   else if (p) st = link('⏳ bedenktijd', 'pill req');
   else if (b) st = link('💰 bod', 'pill inv');
   else if (nx) st = `<span class="ok" style="font-size:12px">→ ${nx.until} verlengd</span>`;
-  else if (until <= 2027) st = link('verlengen');
+  else if (until <= Y()) st = link('verlengen');
   return `<td style="text-align:left;white-space:nowrap" data-v="${until}">${yr} ${st}</td>`;
 }
 function contractPills(s: Season, id: number) {
@@ -204,16 +211,16 @@ export function registerGame(app: Hono) {
     return `<a class="hteam" href="/spel/ploeg/${esc(t.id)}" title="Naar je ploeg" style="flex-direction:row;align-items:center;gap:10px"><span class="shirt" style="width:34px;height:34px;border-radius:9px;margin:0;${logo}"></span><span style="display:flex;flex-direction:column;font-size:inherit;color:inherit"><b>${esc(t.name)}</b><span>${({ WT: 'UCI WorldTeam', PRT: 'UCI ProTeam', CT: 'UCI Continental' } as Record<string, string>)[t.class] ?? CLASS[t.class] ?? t.class} · ${flag(t.country)}</span></span></a>`; };
   const headerBar = (s: Season) => `<div class="hbar">${teamBadge(s)}${liveLink(s)}<span class="hdate" title="Huidige speldatum">📅 ${['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'][new Date(s.date + 'T12:00:00Z').getUTCDay()]} ${nlDate(s.date)} ${s.date.slice(0, 4)}</span>${advButtons(s)}</div>`;
   const advButtons = (s: Season) => `<form method="post" action="/spel/door" class="adv">
-      ${s.date > '2027-12-31' ? '<span class="warn">Seizoen 2027 is voorbij. Fase 6 brengt het volgende seizoen.</span>' : s.manual ? '<button class="cta" name="modus" value="beslissing" title="Speel door tot je iets moet beslissen of tot na de volgende koers van je ploeg">Verder ▶</button>' : ''}<button name="dagen" value="1" title="Eén dag verder">1 dag</button><button name="dagen" value="7" title="Een week verder (stopt bij een deadline)">1 week</button><button name="dagen" value="30" title="Een maand verder (stopt bij een deadline)">1 maand</button>
-      <button name="tot" value="2027-12-31" class="alt" style="background:transparent;border:1px solid var(--acc);color:var(--acc)" onclick="return confirm('Doorspelen tot het einde van het seizoen? Het spel stopt nog wel bij deadlines (uitnodigingen, sponsors, selecties).')">⏭ einde seizoen</button></form>`;
+      ${s.manual ? '<button class="cta" name="modus" value="beslissing" title="Speel door tot je iets moet beslissen of tot na de volgende koers van je ploeg">Verder ▶</button>' : ''}<button name="dagen" value="1" title="Eén dag verder">1 dag</button><button name="dagen" value="7" title="Een week verder (stopt bij een deadline)">1 week</button><button name="dagen" value="30" title="Een maand verder (stopt bij een deadline)">1 maand</button>
+      ${s.date >= D('12-12') ? `<button name="tot" value="${NY()}-01-01" class="alt" style="background:transparent;border:1px solid var(--acc);color:var(--acc)" title="Door naar 1 januari: de jaarwissel">⏭ naar ${NY()}</button>` : `<button name="tot" value="${Y()}-12-31" class="alt" style="background:transparent;border:1px solid var(--acc);color:var(--acc)" onclick="return confirm('Doorspelen tot het einde van het seizoen? Het spel stopt nog wel bij deadlines (uitnodigingen, sponsors, selecties).')">⏭ einde seizoen</button>`}</form>`;
 
   // ------------------------------------------------ nieuw spel / aanbiedingen / vandaag
   app.get('/spel', c => {
     const s = getSeason();
     if (!s) {
-      return c.html(page('Nieuw spel', `${CSS}<h1>Cymanager – nieuw spel</h1><p class="muted">Seizoen 2027. Je begint als manager zonder ploeg; in je postvak liggen twee aanbiedingen van Italiaanse Continental-ploegen.</p>
+      return c.html(page('Nieuw spel', `${CSS}<h1>Cymanager – nieuw spel</h1><p class="muted">Seizoen ${FIRST_YEAR}. Je begint als manager zonder ploeg; in je postvak liggen twee aanbiedingen van Italiaanse Continental-ploegen.</p>
       <form class="f" method="post" action="/spel/nieuw"><input name="manager" placeholder="Jouw naam" required><input name="seed" placeholder="seed (optioneel)" size="14"><button>Start</button></form>
-      <details style="margin:10px 0"><summary><b>Of: richt je eigen ploeg op</b> <span class="muted">– nieuwe Italiaanse Continental-ploeg, start 1 januari 2027</span></summary>
+      <details style="margin:10px 0"><summary><b>Of: richt je eigen ploeg op</b> <span class="muted">– nieuwe Italiaanse Continental-ploeg, start 1 januari ${FIRST_YEAR}</span></summary>
         <form class="f" method="post" action="/spel/nieuw-eigen" style="margin-top:10px;flex-wrap:wrap"><input name="manager" placeholder="Jouw naam" required><input name="ploegnaam" placeholder="Naam van de ploeg" required maxlength="60">
         <select name="regio">${Object.entries(IT_REGIONS).map(([k, r]) => `<option value="${k}">${esc(r.name)}</option>`).join('')}</select>
         <label class="muted">kleur <input type="color" name="kleur" value="#2a7de1"></label><input name="seed" placeholder="seed (optioneel)" size="14"><button>Oprichten</button></form>
@@ -231,7 +238,7 @@ export function registerGame(app: Hono) {
 
   const teamSelect = () => {
     const db = new DatabaseSync(START_DB, { readOnly: true });
-    const list = db.prepare("SELECT id, name, class FROM teams ORDER BY CASE WHEN class='CT' AND country='it' THEN 0 WHEN class='CT' THEN 1 ELSE 2 END, name").all() as any[];
+    const list = db.prepare("SELECT id, name, class FROM teams WHERE class != 'RET' ORDER BY CASE WHEN class='CT' AND country='it' THEN 0 WHEN class='CT' THEN 1 ELSE 2 END, name").all() as any[];
     db.close();
     return `<select name="ploeg" required>${list.map(t => `<option value="${esc(t.id)}">${esc(t.name)} (${t.class})</option>`).join('')}</select>`;
   };
@@ -241,16 +248,33 @@ export function registerGame(app: Hono) {
     const riders = s.db.prepare('SELECT full_name, birthdate, average, potential FROM riders WHERE team_id = ? ORDER BY average DESC').all(own.id) as any[];
     const pk = foundingPackages(s.db, s.seed);
     return page('Oprichting', `${CSS}<h1><span style="display:inline-block;width:14px;height:14px;border-radius:3px;background:${esc(own.color)}"></span> ${esc(t.name)} – oprichting</h1>
-    <p class="muted">${esc(IT_REGIONS[own.region]?.name ?? '')} · UCI Continental (in oprichting) · 1 januari 2027. Kies een startpakket; daarna vul je de selectie aan tot minimaal ${FOUND_MIN} renners.</p>
-    <div class="card"><h3>Oprichtingsrenners</h3><ul class="list">${riders.map(r => `<li>${flag('it')} ${esc(r.full_name)} <span class="m">${2027 - +r.birthdate.slice(0, 4)} jaar · rating ${r.average}</span></li>`).join('')}</ul></div>
+    <p class="muted">${esc(IT_REGIONS[own.region]?.name ?? '')} · UCI Continental (in oprichting) · 1 januari ${Y()}. Kies een startpakket; daarna vul je de selectie aan tot minimaal ${FOUND_MIN} renners.</p>
+    <div class="card"><h3>Oprichtingsrenners</h3><ul class="list">${riders.map(r => `<li>${flag('it')} ${esc(r.full_name)} <span class="m">${Y() - +r.birthdate.slice(0, 4)} jaar · rating ${r.average}</span></li>`).join('')}</ul></div>
     <div class="dash">${pk.map(p => `<div class="offer c4"><h2>${esc(p.title)}</h2><div class="muted">Hoofdsponsor: <b>${esc(p.brand)}</b></div>
-      <table style="margin-top:10px"><tr><td>Ploegbudget 2027</td><td class="num"><b>${eur(p.total)}</b></td></tr></table>
+      <table style="margin-top:10px"><tr><td>Ploegbudget ${Y()}</td><td class="num"><b>${eur(p.total)}</b></td></tr></table>
       <p class="muted" style="font-size:13px">${esc(p.note)}</p>
       <h3>Doelen van het bestuur</h3><ul class="list">${p.goals.filter(g => g.target > 0).map(g => `<li>🎯 ${esc(g.label)}</li>`).join('')}</ul>
       <form method="post" action="/spel/oprichting/${p.key}" style="margin-top:12px"><button class="cta">Kies dit pakket</button></form></div>`).join('')}</div>`);
   }
 
+  /** v0.13: loopbaan per seizoen (archief + lopend seizoen) */
+  function careerTable(s: Season, id: number) {
+    const has = (t: string) => !!s.db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t);
+    if (!has('hist_results')) return '';
+    const rows: any[] = s.db.prepare(`SELECT h.year, count(*) days, sum(h.rank = 1) wins, sum(h.rank BETWEEN 1 AND 3) podia, sum(h.rank BETWEEN 1 AND 10) top10,
+      (SELECT COALESCE(sum(points), 0) FROM hist_uci_points u WHERE u.rider_id = h.rider_id AND u.year = h.year) pts,
+      (SELECT ht.name FROM hist_startlist sl LEFT JOIN hist_teams ht ON ht.id = sl.team_id AND ht.year = sl.year WHERE sl.rider_id = h.rider_id AND sl.year = h.year GROUP BY sl.team_id ORDER BY count(*) DESC LIMIT 1) team
+      FROM hist_results h WHERE h.rider_id = ? GROUP BY h.year ORDER BY h.year`).all(id) as any[];
+    if (!rows.length) return '';
+    const cur = s.db.prepare(`SELECT count(*) days, sum(rank = 1) wins, sum(rank BETWEEN 1 AND 3) podia, sum(rank BETWEEN 1 AND 10) top10, (SELECT COALESCE(sum(points), 0) FROM uci_points WHERE rider_id = ?) pts FROM results WHERE rider_id = ?`).get(id, id) as any;
+    const r = s.riders.get(id);
+    rows.push({ year: `${s.year} (lopend)`, team: r?.teamName, ...cur });
+    return `<h3>Seizoenen</h3><table style="margin-bottom:16px"><tr><th>Seizoen</th><th>Ploeg</th><th class="num">Koersdagen</th><th class="num">Zeges</th><th class="num">Podium</th><th class="num">Top 10</th><th class="num">UCI-punten</th></tr>
+      ${rows.map(x => `<tr><td>${esc(x.year)}</td><td>${esc(x.team ?? '–')}</td><td class="num">${x.days ?? 0}</td><td class="num">${x.wins || ''}</td><td class="num">${x.podia || ''}</td><td class="num">${x.top10 || ''}</td><td class="num">${x.pts || ''}</td></tr>`).join('')}</table><h3>Dit seizoen</h3>`;
+  }
+
   function offersPage(s: Season) {
+    const reason = jobReason(s);
     const offers = s.db.prepare("SELECT o.*, t.name, t.country FROM offers o JOIN teams t ON t.id = o.team_id WHERE o.status = 'open'").all() as any[];
     const mgr = gameKey(s, 'manager') ?? 'manager';
     const cards = offers.map(o => {
@@ -259,14 +283,17 @@ export function registerGame(app: Hono) {
       const avg = riders.reduce((a, r) => a + r.average, 0) / riders.length;
       return `<div class="offer c6"><h2>${flag(o.country)} ${esc(o.name)}</h2><div class="muted">UCI Continental · ${riders.length} renners · gem. rating ${avg.toFixed(1)}</div>
       <h3 style="margin-top:14px">Sterkste renners</h3><ul class="list">${riders.slice(0, 5).map(r => `<li>${flag(r.nation)} ${esc(r.full_name)} <span class="m">rating ${r.average}</span></li>`).join('')}</ul>
-      <h3 style="margin-top:14px">Contract</h3><table><tr><td>Looptijd</td><td>seizoen 2027</td></tr><tr><td>Jouw salaris</td><td>${eur(o.salary)}</td></tr><tr><td>Ploegbudget</td><td><b>${eur(o.budget)}</b></td></tr></table>
+      <h3 style="margin-top:14px">Contract</h3><table><tr><td>Looptijd</td><td>${reason && s.date >= D('10-01') ? `t/m ${NY()}` : `seizoen ${Y()}`}</td></tr><tr><td>Jouw salaris</td><td>${eur(o.salary)}</td></tr><tr><td>Ploegbudget</td><td><b>${eur(o.budget)}</b></td></tr></table>
       <details style="margin-top:8px"><summary class="muted">Begroting</summary><table>
         <tr><td>Renners (onkostenvergoedingen)</td><td class="num">${eur(b.riders)}</td></tr><tr><td>Staf</td><td class="num">${eur(b.staff)}</td></tr><tr><td>Reizen, hotels, inschrijvingen</td><td class="num">${eur(b.travel)}</td></tr>
         <tr><td>Materiaal (aanvullend)</td><td class="num">${eur(b.material)}</td></tr><tr><td>Voertuigen</td><td class="num">${eur(b.vehicles)}</td></tr><tr><td>Licentie</td><td class="num">${eur(b.licence)}</td></tr><tr><td>Verzekering</td><td class="num">${eur(b.insurance)}</td></tr></table></details>
       <h3 style="margin-top:14px">Doelen van het bestuur</h3><ul class="list">${og.goals.map((g: Goal) => `<li>🎯 ${esc(g.label)}</li>`).join('')}</ul>
       <form method="post" action="/spel/aanbod/${o.id}" style="margin-top:14px"><button class="cta">Teken bij ${esc(o.name)}</button></form></div>`;
     }).join('');
-    return page('Aanbiedingen', `${CSS}<h1>Postvak van ${esc(mgr)}</h1><p class="muted">Twee Italiaanse Continental-ploegen zoeken een manager voor 2027. Kies er één; het andere aanbod vervalt.</p><div class="dash">${cards}</div>`);
+    const intro = reason === 'ontslag' ? `Je bent ontslagen door ${esc(s.teams.get(s.focus!)?.name ?? '')}. Deze ploegen willen je hebben; je begint meteen. Kies er één.`
+      : reason ? `Je contract loopt af na ${Y()}. Deze ploegen willen je voor ${NY()}; je stapt meteen over. Kies er één.`
+      : `Twee Italiaanse Continental-ploegen zoeken een manager voor ${Y()}. Kies er één; het andere aanbod vervalt.`;
+    return page('Aanbiedingen', `${CSS}<h1>Postvak van ${esc(mgr)}</h1><p class="muted">${intro}</p><div class="dash">${cards}</div>`);
   }
 
   function dashboard(s: Season) {
@@ -299,7 +326,7 @@ export function registerGame(app: Hono) {
         <div style="display:flex;align-items:baseline;gap:12px;margin-top:4px"><span class="huge">${pts}</span><span class="muted">UCI-punten dit seizoen</span></div>
         <div class="kpis"><div><b>${itaPos}e</b><span class="muted">Italiaanse CT-ploegen</span></div><div><b>${wins}</b><span class="muted">overwinningen</span></div><div><b style="color:${balance(s.db) < 0 ? '#ff7a7a' : 'inherit'}"><a href="/spel/financien" style="color:inherit;text-decoration:none">${eur(balance(s.db))}</a></b><span class="muted">in kas</span></div><div><b><a href="/spel/bestuur#aanzien" style="color:inherit;text-decoration:none">${reputation(s).score}</a></b><span class="muted">aanzien</span></div><div><b>${(s.db.prepare("SELECT count(*) n FROM entries WHERE team_id = ?").get(t.id) as any).n}</b><span class="muted">koersen ingeschreven</span></div></div></div>
       <div class="card c5"><h3>Actie nodig</h3>${decisions.length ? decisions.slice(0, 4).map(d => `<div class="act"><div><div class="t">${esc(d.title)}</div><small>${d.kind === 'selectie' ? 'start' : 'reageren vóór'} ${nlDate(d.due)}</small></div>
-        <a class="btn" href="${d.kind === 'uitnodiging' ? '/spel/postvak' : d.kind === 'sponsor' ? '/spel/sponsors#aanbod' : d.kind === 'renner' ? `/spel/renner/${esc(d.raceId)}?tab=contract` : '/spel/selectie/' + esc(d.raceId)}">${d.kind === 'selectie' ? 'Kies selectie' : 'Bekijk'}</a></div>`).join('') : '<p class="muted">Niets dringends. Meld je via de <a href="/spel/kalender">kalender</a> aan voor koersen.</p>'}</div>
+        <a class="btn" href="${d.kind === 'bestuur' ? '/spel/bestuur' : d.kind === 'uitnodiging' ? '/spel/postvak' : d.kind === 'sponsor' ? '/spel/sponsors#aanbod' : d.kind === 'renner' ? `/spel/renner/${esc(d.raceId)}?tab=contract` : '/spel/selectie/' + esc(d.raceId)}">${d.kind === 'selectie' ? 'Kies selectie' : 'Bekijk'}</a></div>`).join('') : '<p class="muted">Niets dringends. Meld je via de <a href="/spel/kalender">kalender</a> aan voor koersen.</p>'}</div>
       <div class="card c4"><h3>Volgende koers <a href="/spel/kalender">kalender →</a></h3>${next ? `<div style="font-size:18px;font-weight:700"><a href="/spel/koers/${esc(next.id)}" style="color:var(--txt)">${flag(next.country)} ${esc(next.name)}</a></div>
         <div class="muted">${esc(next.class)} · ${range(next.start_date, next.end_date)}</div><p>${nextPlan?.by === 'speler' ? `<span class="ok">✓ selectie gekozen</span> · ${esc(TACTICS[nextPlan.tactic as Tactic])}` : '<span class="warn">Nog geen selectie</span>'}</p>
         <a class="btn" href="/spel/selectie/${esc(next.id)}">Selectie en tactiek</a>` : '<p class="muted">Geen koersen ingepland.</p>'}</div>
@@ -361,8 +388,15 @@ export function registerGame(app: Hono) {
     reload();
     return c.redirect('/spel?m=' + encodeURIComponent('Ploeg opgericht. Teken nu renners op de transfermarkt: minimaal 8 vóór 31 januari.'));
   });
+  app.post('/spel/mgrcontract', async c => {
+    const s = getSeason(); if (!s) return c.redirect('/spel');
+    const f = await c.req.parseBody();
+    s.db.exec('BEGIN'); answerManagerOffer(s, f.ja === '1'); s.db.exec('COMMIT');
+    return c.redirect(f.ja === '1' ? '/spel/bestuur?m=' + encodeURIComponent('Contract getekend.') : '/spel');
+  });
   app.post('/spel/aanbod/:id', c => {
     const s = getSeason(); if (!s) return c.redirect('/spel');
+    if (jobReason(s)) { s.db.exec('BEGIN'); takeJob(s, +c.req.param('id')); s.db.exec('COMMIT'); return c.redirect('/spel'); }
     acceptOffer(s.db, +c.req.param('id'));
     reload();
     return c.redirect('/spel');
@@ -378,14 +412,14 @@ export function registerGame(app: Hono) {
       if (x.startsWith('uitnodiging:')) return `Gestopt: vandaag is de laatste dag om te reageren op de uitnodiging voor ${s.specById.get(x.slice(12))!.race.name}.`;
       if (x.startsWith('sponsor:')) { const o = s.db.prepare('SELECT brand FROM sponsors WHERE id = ?').get(+x.slice(8)) as any; return `Gestopt: vandaag is de laatste dag om te reageren op het sponsoraanbod van ${o?.brand ?? '?'}.`; }
       if (x === 'uitslag') return 'Je ploeg heeft gekoerst – bekijk de uitslag.';
+      if (x === 'banen') return 'Kies je nieuwe ploeg.';
       if (x.startsWith('melding:')) return 'Gestopt: ' + x.slice(8);
       if (x.startsWith('etappe:')) return `ETAPPE:${x.slice(7)}`;
       return '';
     };
-    if (f.modus === 'beslissing') msg = why(s.advance('2027-12-31', true));
+    if (f.modus === 'beslissing') msg = why(s.advance(`${s.year + 1}-12-31`, true));
     else {
       let until = f.tot ? String(f.tot) : addDays(s.date, +(f.dagen ?? 1) - 1);
-      if (until > '2027-12-31') until = '2027-12-31';
       if (until >= s.date) msg = why(s.advance(until, true, true));   // ook week/maand/einde stoppen bij een deadline
     }
     if (msg.startsWith('ETAPPE:')) return c.redirect('/spel/etappe/' + encodeURIComponent(msg.slice(7)));
@@ -420,7 +454,7 @@ export function registerGame(app: Hono) {
   app.post('/spel/verlengen/:id', async c => {
     const s = getSeason(); if (!s?.manual) return c.redirect('/spel');
     const f = await c.req.parseBody(); const id = +c.req.param('id');
-    const res = offerExtension(s, id, Math.round(+f.salaris || 0), +f.tm || 2028, parseClause(f.clausule));
+    const res = offerExtension(s, id, Math.round(+f.salaris || 0), +f.tm || NY(), parseClause(f.clausule));
     return c.redirect(`/spel/renner/${id}?tab=contract&m=${encodeURIComponent(res.msg)}`);
   });
   app.post('/spel/focus/:id', async c => {
@@ -461,6 +495,9 @@ export function registerGame(app: Hono) {
     if (ref.startsWith('renner:')) actions.push(`<a class="btn alt" href="/spel/renner/${esc(ref.slice(7))}">Naar de renner →</a>`);
     if (ref.startsWith('rapport:')) actions.push(`<a class="btn" href="/spel/maandrapport/${esc(ref.slice(8))}">📋 Lees het rapport →</a>`);
     if (ref === 'staf') actions.push(`<a class="btn alt" href="/spel/staf">Naar de staf →</a>`);
+    if (ref === 'mgrcontract' && managerOffer(s)) actions.push(`<form method="post" action="/spel/mgrcontract" style="display:flex;gap:8px"><button class="cta" name="ja" value="1">Tekenen</button><button name="ja" value="0" style="background:transparent;border:1px solid var(--acc);color:var(--acc)" onclick="return confirm('Weggaan? Je krijgt dan aanbiedingen van andere ploegen en stapt meteen over.')">Weggaan</button></form>`);
+    if (ref === 'banen' && s.phase === 'aanbod') actions.push(`<a class="btn" href="/spel">Kies je nieuwe ploeg →</a>`);
+    if (ref.startsWith('rapport-jaar:')) actions.push(`<a class="btn alt" href="/spel/rapport?jaar=${esc(ref.slice(13))}">Seizoensrapport ${esc(ref.slice(13))} →</a>`);
     if (ref === 'transfermarkt') actions.push(`<a class="btn alt" href="/spel/scouting#markt">Naar de transfermarkt →</a>`);
     if (ref.startsWith('scout:')) actions.push(`<a class="btn alt" href="/spel/scouting#t${esc(ref.slice(6))}">Naar het rapport →</a>`);
     const next = s.db.prepare('SELECT id FROM messages WHERE read = 0 ORDER BY date DESC, id DESC LIMIT 1').get() as any;
@@ -538,7 +575,7 @@ export function registerGame(app: Hono) {
     }
     const chips = (name: string, opts: [string, string][], sel: Set<string>) => opts.map(([k, l]) => `<label class="chip"><input type="checkbox" name="${name}" value="${k}"${sel.has(k) ? ' checked' : ''}> ${l}</label>`).join('');
     const active = q.f === '1' && (q.toon !== 'start' || !komende || q.maand || q.land || klassen.size || vorm || terrein.size);
-    return c.html(gpage('Kalender', s, `<h1>Kalender 2027</h1>
+    return c.html(gpage('Kalender', s, `<h1>Kalender ${Y()}</h1>
     ${s.manual ? `<p class="muted">Meld je aan voor .1- en .2-koersen tot ${DEADLINE_LEAD} dagen voor de start. Voor .Pro-koersen heb je een uitnodiging (wildcard) nodig. Continental-ploegen rijden één koers tegelijk, en na een verre reis heb je reisdagen nodig.</p>
     <p class="muted" style="font-size:12px"><span class="pill start">✓ AAN DE START</span> ingeschreven · <span class="pill req">⏳ aangemeld</span> wacht op de organisatie · <span class="pill inv">✉️ uitnodiging</span> hier of in je postvak beantwoorden · <span class="pill req">🎟 wildcard aangevraagd</span> · <span class="pill bad">✕ niet geselecteerd</span> · <a href="/spel/programma">voorgesteld programma →</a></p>` : ''}
     <form class="f filterbar" id="kalf"><input type="hidden" name="f" value="1">${s.manual ? `<label>Toon <select name="toon">${[['mijn', 'Mijn koersen'], ['start', 'Waar ik mag starten'], ['alle', 'Alle koersen']].map(([k, l]) => `<option value="${k}"${toon === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
@@ -714,8 +751,11 @@ export function registerGame(app: Hono) {
     const k = contract(s); const b = k.breakdown;
     const t = s.teams.get(s.focus!)!;
     return c.html(gpage('Bestuur', s, `<h1>Bestuur – ${esc(t.name)}</h1><div class="sub">Contract van ${esc(gameKey(s, 'manager') ?? '')} t/m ${k.until} · salaris ${eur(k.salary)}</div>
-    <div class="dash"><div class="card c7"><h3>Doelen voor 2027</h3>${k.goals.map((g: Goal) => { const p = goalProgress(s, g); return `<div class="goal"><b>${p.done ? '✅' : '🎯'} ${esc(g.label)}</b><div class="muted">${esc(p.text)}</div></div>`; }).join('')}
-      <p class="muted">Aan het eind van het seizoen beoordeelt het bestuur je op deze doelen (fase 6).</p></div>
+    ${(() => { const mo = managerOffer(s); return mo ? `<div class="card" style="border-left:4px solid var(--gold);margin-bottom:14px"><h3>Nieuw contract aangeboden</h3><p>Het bestuur wil met je verder: contract t/m <b>${mo.until}</b>, salaris <b>${eur(mo.salary)}</b> per jaar. Teken je niet, dan krijg je aanbiedingen van andere ploegen. Reageer je niet vóór 31 december, dan teken je automatisch.</p>
+      <form method="post" action="/spel/mgrcontract" style="display:flex;gap:8px"><button class="cta" name="ja" value="1">Tekenen</button><button name="ja" value="0" style="background:transparent;border:1px solid var(--acc);color:var(--acc)" onclick="return confirm('Weggaan? Je krijgt dan aanbiedingen van andere ploegen en stapt meteen over.')">Weggaan</button></form></div>` : ''; })()}
+    ${(() => { const rows = s.db.prepare('SELECT c.*, t.name FROM career c LEFT JOIN teams t ON t.id = c.team_id ORDER BY year').all() as any[]; return rows.length ? `<div class="card" style="margin-bottom:14px"><h3>Jouw carrière</h3><table><tr><th>Seizoen</th><th>Ploeg</th><th class="num">Doelen</th><th class="num">Tevredenheid</th><th class="num">Aanzien</th><th></th></tr>${rows.map(r => `<tr><td><a href="/spel/rapport?jaar=${r.year}">${r.year}</a></td><td>${esc(r.name ?? r.team_id)}</td><td class="num">${r.goals_done}/${r.goals_total}</td><td class="num">${r.trust}</td><td class="num">${r.rep}</td><td class="muted">${esc(r.note ?? '')}</td></tr>`).join('')}</table></div>` : ''; })()}
+    <div class="dash"><div class="card c7"><h3>Doelen voor ${Y()}</h3>${k.goals.map((g: Goal) => { const p = goalProgress(s, g); return `<div class="goal"><b>${p.done ? '✅' : '🎯'} ${esc(g.label)}</b><div class="muted">${esc(p.text)}</div></div>`; }).join('')}
+      <p class="muted">Op 12 december beoordeelt het bestuur je op deze doelen (per gehaald doel +4 tevredenheid, per gemist doel −5) en beslist het over je contract.</p></div>
     ${boardCard(s)}
     ${repCard(s)}</div>`, c.req.query('m') ?? ''));
   });
@@ -774,7 +814,7 @@ export function registerGame(app: Hono) {
     if (ent.length) {
       const q = quality(s, race.id); const pct = qualityPercentile(s, race.id);
       const cnt = (k: string) => ent.filter(e => e.class === k).length;
-      body += `<div class="card" style="margin-bottom:14px;display:flex;gap:28px;flex-wrap:wrap;align-items:center"><div><div class="muted">Startlijstkwaliteit${q.expected ? ' (verwacht)' : ''}</div><b style="font-size:28px;color:var(--gold)" title="Som van de UCI-punten van de 30 sterkste deelnemers (de besten tellen het zwaarst); vroeg in het seizoen tellen de punten van 2026 mee">${q.score}</b>${pct != null ? ` <span class="muted">sterker dan ${pct}% van de al verreden ${esc(race.class)}-koersen</span>` : ''}</div>
+      body += `<div class="card" style="margin-bottom:14px;display:flex;gap:28px;flex-wrap:wrap;align-items:center"><div><div class="muted">Startlijstkwaliteit${q.expected ? ' (verwacht)' : ''}</div><b style="font-size:28px;color:var(--gold)" title="Som van de UCI-punten van de 30 sterkste deelnemers (de besten tellen het zwaarst); vroeg in het seizoen tellen de punten van ${Y() - 1} mee">${q.score}</b>${pct != null ? ` <span class="muted">sterker dan ${pct}% van de al verreden ${esc(race.class)}-koersen</span>` : ''}</div>
         <div><div class="muted">Ploegen</div>${cnt('WT')} WorldTeams · ${cnt('PRT')} ProTeams · ${cnt('CT')} Continental</div>
         <div><div class="muted">Sterkste namen${q.expected ? ' (verwacht)' : ''}</div>${q.top.map(id => { const r = s.riders.get(id); return r ? rlink(id, r.name, r.nation) : ''; }).join(', ')}</div></div>`;
       const sl = s.db.prepare('SELECT sl.team_id, sl.rider_id, sl.role, r.full_name, r.nation FROM startlist sl JOIN riders r ON r.id = sl.rider_id WHERE sl.race_id = ?').all(race.id) as any[];
@@ -960,7 +1000,7 @@ export function registerGame(app: Hono) {
     const tbl = (rows: any[]) => `<table><tr><th title="Plaats in de volledige ranking">#</th><th>Renner</th><th>Ploeg</th><th class="num" title="UCI-punten dit seizoen">Punten</th></tr>${rows.map((r, i) => `<tr${s.focus && r.team_id === s.focus ? ' class="mine"' : ''}><td>${r.rank ?? i + 1}</td><td>${rlink(r.id, r.full_name, r.nation)}</td><td>${tlink(r.team_id, r.team_name)}</td><td class="num">${r.points}</td></tr>`).join('')}</table>`;
     const ttbl = (rows: any[]) => `<table><tr><th>#</th><th>Ploeg</th><th class="num">Punten</th></tr>${rows.map((t, i) => `<tr${s.focus === t.id ? ' class="mine"' : ''}><td>${i + 1}</td><td>${flag(t.country)} ${tlink(t.id, t.name)}</td><td class="num">${t.points}</td></tr>`).join('')}</table>`;
     const itaCT = s.db.prepare(`SELECT t.id, t.name, t.country, COALESCE((SELECT sum(points) FROM uci_points u WHERE u.team_id = t.id), 0) points FROM teams t WHERE t.class = 'CT' AND t.country = 'it' ORDER BY points DESC`).all() as any[];
-    return c.html(gpage('Klassement', s, `<h1>Klassement</h1><div class="sub">UCI-punten seizoen 2027 (vereenvoudigde puntenschalen). Ploegen: som van de 10 beste renners.</div>
+    return c.html(gpage('Klassement', s, `<h1>Klassement</h1><div class="sub">UCI-punten seizoen ${Y()} (vereenvoudigde puntenschalen). Ploegen: som van de 10 beste renners.</div>
     ${s.focus ? `<p><a class="btn${mijn ? '' : ' alt'}" href="/spel/ranking?mijn=${mijn ? 0 : 1}">${mijn ? '✓ Alleen mijn renners' : 'Alleen mijn renners'}</a></p>` : ''}
     <div class="grid" style="grid-template-columns:1fr 1fr"><div><h2>Renners</h2>${tbl(riderRanking(s.db, { limit: 30, team }))}</div>
     <div><h2>Italiaanse Continental-ploegen</h2>${ttbl(itaCT)}<h2>WorldTour en ProTeams</h2>${ttbl(teamRanking(s.db, undefined, 12).filter(t => t.class !== 'CT'))}<h2>Continental (alle)</h2>${ttbl(teamRanking(s.db, 'CT', 10))}</div>
@@ -990,7 +1030,7 @@ export function registerGame(app: Hono) {
     const last = s.manual ? lastOffer(s, id) : null;
     const leave = s.manual ? leavingOf(s, id) : null;
     const bid = s.manual && mine ? openBid(s, id) : null;
-    const offerBox = pend ? `<div class="offerbox"><span class="pill req">⏳ bedenktijd</span> Je bood ${pend.kind === 'koop' ? `${eur(pend.fee)} afkoopsom en ` : ''}${eur(pend.salary)} per jaar t/m ${pend.until} (${pend.kind === 'vrij' ? 'contract' : pend.kind === 'koop' ? 'overname' : pend.kind === 'volgend' ? 'contract voor 2028' : 'verlenging'})${pend.clause ? `, clausule ${eur(pend.clause)}` : ''}. ${esc(r.name)} laat het uiterlijk <b>${nlDate(pend.decide)}</b> weten.
+    const offerBox = pend ? `<div class="offerbox"><span class="pill req">⏳ bedenktijd</span> Je bood ${pend.kind === 'koop' ? `${eur(pend.fee)} afkoopsom en ` : ''}${eur(pend.salary)} per jaar t/m ${pend.until} (${pend.kind === 'vrij' ? 'contract' : pend.kind === 'koop' ? 'overname' : pend.kind === 'volgend' ? `contract voor ${NY()}` : 'verlenging'})${pend.clause ? `, clausule ${eur(pend.clause)}` : ''}. ${esc(r.name)} laat het uiterlijk <b>${nlDate(pend.decide)}</b> weten.
         <form method="post" action="/spel/aanbod-intrekken/${id}" style="display:inline"><button style="padding:2px 10px;background:transparent;color:var(--mut);border:1px solid var(--line)">intrekken</button></form></div>`
       : last && last.status !== 'ingetrokken' && last.status !== 'getekend' && last.made >= addDays(s.date, -45) ? `<div class="offerbox"><span class="pill ${last.status === 'tegenbod' ? 'inv' : 'bad'}">${last.status === 'tegenbod' ? '↩ tegenvoorstel' : '✕ geweigerd'}</span> ${esc(last.answer ?? '')}</div>` : '';
     if (s.manual) {
@@ -1002,7 +1042,7 @@ export function registerGame(app: Hono) {
       const bidAdv = bid && mine ? sellAdvice(s, bid) : null;
       contractCard = `<div class="card" style="margin:14px 0"><h3>Contract${mine ? '' : free ? ' – vrije renner' : ''}</h3><div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
         <div><div class="muted">${free ? 'Vraagt (schatting)' : mine ? 'Salaris' : 'Salaris (schatting)'}</div><b style="font-size:18px">${sal}</b> <span class="muted">per jaar</span></div>
-        ${free ? '' : `<div><div class="muted">Contract t/m</div><b style="font-size:18px">${row.contract_until}</b>${row.contract_until <= 2027 ? ' <span class="pill req">loopt af</span>' : ''}</div>`}
+        ${free ? '' : `<div><div class="muted">Contract t/m</div><b style="font-size:18px">${row.contract_until}</b>${row.contract_until <= Y() ? ' <span class="pill req">loopt af</span>' : ''}</div>`}
         ${mine ? `<div><form method="post" action="/spel/scout/renner/${id}"><button title="Laat je scout een rapport maken: potentie tot op ±2, type, plafond en advies">🔭 Scoutrapport</button></form></div>` : ''}
         ${!mine ? `<div style="display:flex;gap:8px;flex-wrap:wrap">
           ${isScouted(s, id) ? '<span class="pill done" title="Ratings exact bekend">✓ gescout</span>' : `<form method="post" action="/spel/scout/renner/${id}"><button title="Laat je scout deze renner bekijken: daarna zie je zijn ratings exact">🔭 Scouten</button></form>`}
@@ -1019,25 +1059,25 @@ export function registerGame(app: Hono) {
         ${marketBox(s, id)}
         ${adv ? `<div class="advice"><b>💬 ${esc(adv.who)}:</b> ${esc(adv.text)}</div>` : ''}
         ${mine && !pend && !leave ? (() => { const nx = s.db.prepare('SELECT * FROM contract_next WHERE rider_id = ?').get(id) as any; const nw = extensionWilling(s, id); const perf = seasonPerf(s, id);
-          if (nx) return `<p class="ok" style="margin-top:10px">✓ Verlengd t/m ${nx.until}: € ${nx.salary.toLocaleString('nl-NL')} per jaar vanaf 2028.</p>`;
-          if (row.contract_until >= 2030) return '';
-          const def = Math.min(2030, Math.max(row.contract_until + 1, 2028));
+          if (nx) return `<p class="ok" style="margin-top:10px">✓ Verlengd t/m ${nx.until}: € ${nx.salary.toLocaleString('nl-NL')} per jaar vanaf ${NY()}.</p>`;
+          if (row.contract_until >= (NY() + 2)) return '';
+          const def = Math.min((NY() + 2), Math.max(row.contract_until + 1, NY()));
           return `<div id="verlengen" style="margin-top:12px"><b>${isStagiaire(s, id) ? 'Neoprofcontract aanbieden' : 'Contract verlengen'}</b> <span class="muted" style="font-size:12px">dit seizoen: ${perf.pts} UCI-punten, ${perf.wins} zege${perf.wins === 1 ? '' : 's'}</span>
             ${nw ? `<p class="warn">${esc(r.name)} ${esc(nw)}.</p>` : `<form method="post" action="/spel/verlengen/${id}" class="f" style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-            <label>t/m <select name="tm">${[2028, 2029, 2030].filter(y => y > row.contract_until).map(y => `<option${y === def ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
+            <label>t/m <select name="tm">${[NY(), (NY() + 1), (NY() + 2)].filter(y => y > row.contract_until).map(y => `<option${y === def ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
             <label>€ <input type="number" name="salaris" step="500" min="1000" value="${adv?.offer ?? extensionAsk(s, id, def)}" style="width:110px"> per jaar</label>${clauseInput(s, id)}<button class="cta">Aanbieden</button>
-            <span class="muted" style="font-size:12px">Hij denkt 3–10 dagen na; het nieuwe salaris gaat in op 1 januari 2028.</span></form><div class="muted roomline" style="font-size:12px;margin-top:4px" data-rider="${id}">${roomLine(s, adv?.offer ?? extensionAsk(s, id, def), def, id)}</div>`}</div>`; })() : ''}
+            <span class="muted" style="font-size:12px">Hij denkt 3–10 dagen na; het nieuwe salaris gaat in op 1 januari ${NY()}.</span></form><div class="muted roomline" style="font-size:12px;margin-top:4px" data-rider="${id}">${roomLine(s, adv?.offer ?? extensionAsk(s, id, def), def, id)}</div>`}</div>`; })() : ''}
         ${free && !pend ? (no ? `<p class="warn" style="margin-top:10px">${esc(r.name)} ${esc(no)}.</p>` : full ? `<p class="warn" style="margin-top:10px">Je selectie zit vol (${ROSTER_MAX} renners).</p>` :
           `<form method="post" action="/spel/contract/${id}" class="f" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Contract aanbieden:</b>
             <label>€ <input type="number" name="salaris" step="500" min="1000" value="${adv?.offer ?? Math.round(ask / 500) * 500}" style="width:110px"> per jaar</label>
-            <label>t/m <select name="tm"><option>2027</option><option selected>2028</option><option>2029</option></select></label>${clauseInput(s, id)}<button class="cta">Aanbieden</button> <span class="muted" style="font-size:12px">Hij denkt 3–10 dagen na. Zaakwaarnemer: 5% van het eerste jaarsalaris.</span></form><div class="muted" style="font-size:12px;margin-top:4px">${roomLine(s, adv?.offer ?? Math.round(ask / 500) * 500, 2028)}</div>`) : ''}
+            <label>t/m <select name="tm"><option>${Y()}</option><option selected>${NY()}</option><option>${NY() + 1}</option></select></label>${clauseInput(s, id)}<button class="cta">Aanbieden</button> <span class="muted" style="font-size:12px">Hij denkt 3–10 dagen na. Zaakwaarnemer: 5% van het eerste jaarsalaris.</span></form><div class="muted" style="font-size:12px;margin-top:4px">${roomLine(s, adv?.offer ?? Math.round(ask / 500) * 500, NY())}</div>`) : ''}
       </div>`;
     }
     const scoutNote = r.teamId === s.focus || !s.manual ? '' : isScouted(s, id) ? ' <span class="muted" style="font-size:13px;font-weight:400">(gescout: exact, potentie geschat)</span>' : ' <span class="muted" style="font-size:13px;font-weight:400">(inschatting van je scout)</span>';
-    const statusPill = isStagiaire(s, id) ? ' <span class="pill inv">🎓 stagiaire</span>' : pend ? ' <span class="pill req">⏳ bedenktijd</span>' : leave ? ' <span class="pill bad">↗ vertrekt na 2027</span>' : bid ? (bid.fee ? ' <span class="pill inv">💰 bod van een grotere ploeg</span>' : ' <span class="pill req">👀 interesse van een andere ploeg</span>') : '';
+    const statusPill = isStagiaire(s, id) ? ' <span class="pill inv">🎓 stagiaire</span>' : pend ? ' <span class="pill req">⏳ bedenktijd</span>' : leave ? ` <span class="pill bad">↗ vertrekt na ${Y()}</span>` : bid ? (bid.fee ? ' <span class="pill inv">💰 bod van een grotere ploeg</span>' : ' <span class="pill req">👀 interesse van een andere ploeg</span>') : '';
     const devLog = mine ? s.db.prepare("SELECT date, average FROM rating_log WHERE rider_id = ? ORDER BY date").all(id) as any[] : [];
     const tabs: [string, string][] = [['algemeen', 'Algemeen'], ...(s.manual ? [['contract', 'Contract'] as [string, string]] : []), ['uitslagen', `Uitslagen (${res.length})`], ['programma', 'Programma'], ...(mine ? [['ontwikkeling', 'Ontwikkeling'] as [string, string]] : [])];
-    return c.html(gpage(r.name, s, `<h1>${flag(r.nation)} ${esc(r.name)}${statusPill}</h1><div class="sub">${tlink(r.teamId.startsWith('vrij') ? null : r.teamId, r.teamName)} · ${r.age} jaar${s.manual && !free ? ` · contract t/m ${row.contract_until}` : ''}</div>
+    return c.html(gpage(r.name, s, `<h1>${flag(r.nation)} ${esc(r.name)}${statusPill}</h1><div class="sub">${(r.teamId === '_gestopt' ? '<span class="pill no">gestopt</span>' : tlink(r.teamId.startsWith('vrij') ? null : r.teamId, r.teamName))} · ${r.age} jaar${s.manual && !free ? ` · contract t/m ${row.contract_until}` : ''}</div>
     <div class="tabs">${tabs.map(([k, l]) => `<a href="#${k}" data-tab="${k}">${l}</a>`).join('')}</div>
     <section class="tab" id="tab-algemeen">
     <div class="grid"><div class="card"><div class="muted">Vorm</div><div class="cta">${Math.round(form * 100)}</div><div class="muted">100 = normaal</div></div>
@@ -1051,7 +1091,7 @@ export function registerGame(app: Hono) {
     ${st.peaks.length ? `<h2>Doelen</h2><p>${st.peaks.map(p => `<a href="/spel/koers/${esc(p.race)}">${esc(s.specById.get(p.race)?.race.name ?? p.race)}</a>`).join(' · ')}</p>` : ''}
     </section>
     ${s.manual ? `<section class="tab" id="tab-contract">${contractCard}</section>` : ''}
-    <section class="tab" id="tab-uitslagen"><table><tr><th>Datum</th><th>Koers</th><th>Rol</th><th>Uitslag</th><th class="num">Punten</th></tr>
+    <section class="tab" id="tab-uitslagen">${careerTable(s, id)}<table><tr><th>Datum</th><th>Koers</th><th>Rol</th><th>Uitslag</th><th class="num">Punten</th></tr>
     ${res.map(x => `<tr><td>${range(x.start_date, x.end_date)}</td><td><a href="/spel/koers/${esc(x.id)}">${esc(x.name)}</a> <span class="muted">${esc(x.class)}</span></td><td>${esc(ROLES[x.role] ?? x.role ?? '')}</td>
       <td>${x.gc_rank ? `${x.gc_rank}e in het klassement` : x.last_rank ? `${x.last_rank}e` : 'niet aangekomen'}${x.stage_wins && x.gc_rank ? ` · ${x.stage_wins} ritzege${x.stage_wins > 1 ? 's' : ''}` : ''}</td><td class="num">${x.pts ?? ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nog geen koersen</td></tr>'}</table></section>
     <section class="tab" id="tab-programma">${prog.length ? `<table>${prog.map((p: any) => `<tr><td>${range(p.start_date, p.end_date)}</td><td><a href="/spel/koers/${esc(p.id)}">${esc(p.name)}</a></td><td>${esc(p.class)}</td></tr>`).join('')}</table>` : '<p class="muted">Geen vast programma.</p>'}
@@ -1094,6 +1134,16 @@ export function registerGame(app: Hono) {
   // ------------------------------------------------ seizoensrapport
   app.get('/spel/rapport', c => {
     const s = getSeason(); if (!s) return c.redirect('/spel');
+    const years = (s.db.prepare('SELECT year FROM season_archive WHERE html IS NOT NULL ORDER BY year DESC').all() as any[]).map(x => x.year as number);
+    const jaar = +(c.req.query('jaar') ?? 0);
+    const yearNav = years.length ? `<div class="filterbar" style="margin-bottom:8px"><span class="muted">Seizoen:</span> <a href="/spel/rapport"${!jaar ? ' style="color:var(--gold)"' : ''}>${s.year} (lopend)</a>${years.map(y => ` · <a href="/spel/rapport?jaar=${y}"${jaar === y ? ' style="color:var(--gold)"' : ''}>${y}</a>`).join('')}</div>` : '';
+    if (jaar) {
+      const a = s.db.prepare('SELECT html FROM season_archive WHERE year = ?').get(jaar) as any;
+      return c.html(gpage(`Seizoensrapport ${jaar}`, s, `<h1>Seizoensrapport ${jaar}</h1>${yearNav}${a?.html ?? '<p class="muted">Geen rapport bewaard voor dit seizoen.</p>'}`));
+    }
+    return c.html(gpage('Seizoensrapport', s, `<h1>Seizoensrapport ${s.year}</h1>${yearNav}${reportBody(s)}`));
+  });
+  const reportBody = (s: Season) => {
     const r = seasonReport(s.db);
     const st = Object.fromEntries(r.status.map((x: any) => [x.status, x.n]));
     const world = `<div class="grid" style="grid-template-columns:1fr 1fr">
@@ -1102,10 +1152,11 @@ export function registerGame(app: Hono) {
     <div><h2>Koersdagen per renner</h2><table><tr><th>Groep</th><th class="num">Renners</th><th class="num">Gem.</th><th class="num">Min</th><th class="num">Max</th></tr>${r.days.map((d: any) => `<tr><td>${esc(d.grp)}</td><td class="num">${d.n}</td><td class="num">${d.avg}</td><td class="num">${d.min}</td><td class="num">${d.max}</td></tr>`).join('')}</table>
       <h2>Deelname per klasse</h2><table><tr><th>Klasse</th><th class="num">Koersen</th><th class="num">Ploegen</th><th class="num">Starters</th></tr>${r.starters.map((x: any) => `<tr><td>${esc(x.class)}</td><td class="num">${x.n}</td><td class="num">${x.avg_teams || '-'}</td><td class="num">${x.avg_starters}</td></tr>`).join('')}</table></div></div>`;
     const own = s.manual && s.focus ? ownSeason(s) : '';
-    return c.html(gpage('Seizoensrapport', s, `<h1>Seizoensrapport</h1><div class="sub">Stand op ${nlDate(s.date)}: ${st.verreden ?? 0} koersen verreden${st.geannuleerd ? `, ${st.geannuleerd} afgelast (te weinig deelnemers)` : ""}.</div>
+    return `<div class="sub">Stand op ${nlDate(s.date)}: ${st.verreden ?? 0} koersen verreden${st.geannuleerd ? `, ${st.geannuleerd} afgelast (te weinig deelnemers)` : ""}.</div>
     ${own ? `<div class="tabs" data-default="ploeg"><a href="#ploeg" data-tab="ploeg">Eigen ploeg</a><a href="#wereld" data-tab="wereld">Wielerwereld</a></div>
-    <section class="tab" id="tab-ploeg">${own}</section><section class="tab" id="tab-wereld">${world}</section>` : world}`));
-  });
+    <section class="tab" id="tab-ploeg">${own}</section><section class="tab" id="tab-wereld">${world}</section>` : world}`;
+  };  setSnapshot(s => { try { s.db.prepare('INSERT OR REPLACE INTO season_archive (year, team_id, html) VALUES (?, ?, ?)').run(s.year, s.manual ? s.focus : null, autolink(s, reportBody(s))); } catch (e) { console.error('seizoensrapport bewaren mislukt', e); } });
+
   /** Seizoensoverzicht van de spelersploeg */
   const ownSeason = (s: Season) => {
     const me = s.focus!; const t = s.teams.get(me)!;
@@ -1121,7 +1172,7 @@ export function registerGame(app: Hono) {
     const rk = (l: any[]) => { const i = l.findIndex(x => x.id === me); return i < 0 ? '–' : `${i + 1}e van ${l.length}`; };
     const rep = reputation(s);
     const bal = balance(s.db);
-    const fin = s.db.prepare("SELECT COALESCE(sum(CASE WHEN amount > 0 THEN amount END), 0) i, COALESCE(sum(CASE WHEN amount < 0 THEN amount END), 0) u FROM finance").get() as any;
+    const fin = s.db.prepare("SELECT COALESCE(sum(CASE WHEN amount > 0 THEN amount END), 0) i, COALESCE(sum(CASE WHEN amount < 0 THEN amount END), 0) u FROM finance WHERE date >= ?").get(D('01-01')) as any;
     const winList = q(`SELECT x.race_id, x.stage_no, x.rider_id, ra.name, ra.class, ra.is_stage_race, rp.date, rp.label ${res.replace('WHERE', 'JOIN races ra ON ra.id = x.race_id LEFT JOIN reports rp ON rp.race_id = x.race_id AND rp.stage_no = x.stage_no WHERE')} AND x.rank = 1 ORDER BY rp.date`);
     const gcs = q("SELECT c.race_id, c.rank, c.rider_id, ra.name, ra.class, ra.start_date FROM classifications c JOIN startlist sl ON sl.race_id = c.race_id AND sl.rider_id = c.rider_id JOIN races ra ON ra.id = c.race_id WHERE sl.team_id = ? AND c.kind = 'gc' AND c.rank <= 10 ORDER BY ra.start_date");
     const big = q(`SELECT x.race_id, min(x.rank) best, ra.name, ra.class, ra.start_date ${res.replace('WHERE', 'JOIN races ra ON ra.id = x.race_id WHERE')} AND (ra.class LIKE '%Pro' OR ra.class LIKE '%UWT') GROUP BY x.race_id ORDER BY ra.start_date`);

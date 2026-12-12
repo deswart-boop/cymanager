@@ -9,6 +9,7 @@ import { book } from './economy.ts';
 import { marketValue, rosterCount, clauseFactor, decideBuy, buyBlocked, prospectTip, AGENT_PCT, nextBlocked, nextSalaryAsk, decideNext } from './market.ts';
 import { boardBlocks } from './board.ts';
 import { makeReport, latestReport, reportFresh } from './reports.ts';
+import { Y, NY } from './year.ts';
 
 export const ROSTER_MAX = 16;   // UCI: Continental-ploegen maximaal 16 renners
 export const TYPES: Record<string, [string, string[]]> = {
@@ -135,9 +136,9 @@ function decideFree(s: Season, id: number, salary: number, until: number, clause
   if (!row || !r) return { ok: false, msg: 'onbekende renner' };
   if (row.team_id != null) return { ok: false, msg: `${r.name} heeft een contract bij een andere ploeg` };
   if (rosterCount(s) >= ROSTER_MAX) return { ok: false, msg: `je selectie zit vol (maximaal ${ROSTER_MAX} renners bij een Continental-ploeg)` };
-  if (until < 2027 || until > 2029) return { ok: false, msg: 'een contract loopt t/m 2027, 2028 of 2029' };
+  if (until < Y() || until > (NY() + 1)) return { ok: false, msg: `een contract loopt t/m ${Y()}, ${NY()} of ${NY() + 1}` };
   const no = willing(s, id); if (no) return { ok: false, msg: `${r.name} ${no}` };
-  const ask = askingSalary(s, id) * (until === 2027 ? 1.05 : 1) * clauseFactor(s, id, clause);   // een kort contract moet iets meer opleveren
+  const ask = askingSalary(s, id) * (until === Y() ? 1.05 : 1) * clauseFactor(s, id, clause);   // een kort contract moet iets meer opleveren
   if (salary < ask * 0.8) return { ok: false, msg: `${r.name} vindt € ${salary.toLocaleString('nl-NL')} veel te weinig` };
   if (salary < ask * 0.95) return { ok: false, msg: `${r.name} wil wel praten, maar vraagt ± € ${(Math.round(ask / 500) * 500).toLocaleString('nl-NL')} per jaar`, counter: Math.round(ask / 500) * 500 };
   // tekenen
@@ -165,7 +166,7 @@ export function extensionAsk(s: Season, id: number, until: number) {
   const row = riderRow(s, id); const age = s.riders.get(id)?.age ?? 25; const st = s.state.get(id);
   const { pts, wins } = seasonPerf(s, id);
   let ask = askingSalary(s, id) * (1 + Math.min(0.6, pts / 400) + Math.min(0.3, wins * 0.06));
-  const years = until - 2027;
+  const years = until - Y();
   if (age <= 24 && row.potential - row.average > 6) ask *= 1 + 0.08 * (years - 1);   // talent wil niet te lang vastliggen
   if (age >= 31) ask *= 1 - 0.03 * (years - 1);                                         // ouder: zekerheid is ook wat waard
   const expected = Math.max(1, (st?.target_days || 55) * (+s.date.slice(5, 7)) / 12);
@@ -185,7 +186,7 @@ const daysSince = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86
 function decideExtension(s: Season, id: number, salary: number, until: number, clause?: number | null): { ok: boolean; msg: string; counter?: number } {
   const row = riderRow(s, id); const r = s.riders.get(id);
   if (!row || !r || row.team_id !== s.focus) return { ok: false, msg: 'dit is geen renner van jouw ploeg' };
-  if (until <= row.contract_until || until > 2030) return { ok: false, msg: `kies een einddatum na ${row.contract_until} (uiterlijk 2030)` };
+  if (until <= row.contract_until || until > (NY() + 2)) return { ok: false, msg: `kies een einddatum na ${row.contract_until} (uiterlijk ${NY() + 2})` };
   const no = extensionWilling(s, id);
   if (no) { s.db.prepare('INSERT OR REPLACE INTO contract_refused (rider_id, date, reason) VALUES (?, ?, ?)').run(id, s.date, no); return { ok: false, msg: `${r.name} ${no}` }; }
   const ask = Math.round(extensionAsk(s, id, until) * clauseFactor(s, id, clause) / 500) * 500;
@@ -195,7 +196,7 @@ function decideExtension(s: Season, id: number, salary: number, until: number, c
   s.db.prepare('UPDATE riders SET contract_until = ? WHERE id = ?').run(until, id);
   s.db.prepare('DELETE FROM contract_refused WHERE rider_id = ?').run(id);
   if (clause) s.db.prepare('INSERT OR REPLACE INTO buyout_clause (rider_id, amount) VALUES (?, ?)').run(id, clause);
-  s.message('contract', `${r.name} verlengt t/m ${until}`, `Nieuw salaris € ${salary.toLocaleString('nl-NL')} per jaar vanaf 1 januari ${2028}; dit seizoen loopt het huidige contract door.`, `renner:${id}`);
+  s.message('contract', `${r.name} verlengt t/m ${until}`, `Nieuw salaris € ${salary.toLocaleString('nl-NL')} per jaar vanaf 1 januari ${NY()}; dit seizoen loopt het huidige contract door.`, `renner:${id}`);
   return { ok: true, msg: `${r.name} verlengt t/m ${until}!` };
 }
 
@@ -211,22 +212,22 @@ function makeOffer(s: Season, id: number, kind: 'vrij' | 'verlenging' | 'koop' |
   // wat meteen duidelijk is, hoeft geen bedenktijd
   if (kind === 'volgend') {
     const no = nextBlocked(s, id); if (no) return { ok: false, msg: no };
-    if (until < 2028 || until > 2030) return { ok: false, msg: 'een contract voor volgend seizoen loopt t/m 2028, 2029 of 2030' };
+    if (until < NY() || until > (NY() + 2)) return { ok: false, msg: `een contract voor volgend seizoen loopt t/m ${NY()}, ${NY() + 1} of ${NY() + 2}` };
     if (fee < 0) return { ok: false, msg: 'ongeldige afkoopsom' };
   } else if (kind === 'vrij') {
     if (row.team_id != null) return { ok: false, msg: `${r.name} heeft een contract bij een andere ploeg` };
     const pend = (s.db.prepare("SELECT count(*) n FROM contract_offers WHERE kind IN ('vrij', 'koop') AND status = 'bedenktijd'").get() as any).n;
     if (rosterCount(s) + pend >= ROSTER_MAX) return { ok: false, msg: `je selectie zit vol (maximaal ${ROSTER_MAX} renners, openstaande aanbiedingen meegeteld)` };
-    if (until < 2027 || until > 2029) return { ok: false, msg: 'een contract loopt t/m 2027, 2028 of 2029' };
+    if (until < Y() || until > (NY() + 1)) return { ok: false, msg: `een contract loopt t/m ${Y()}, ${NY()} of ${NY() + 1}` };
   } else if (kind === 'koop') {
     const no = buyBlocked(s, id); if (no) return { ok: false, msg: no };
     const pend = (s.db.prepare("SELECT count(*) n FROM contract_offers WHERE kind IN ('vrij', 'koop') AND status = 'bedenktijd'").get() as any).n;
     if (rosterCount(s) + pend >= ROSTER_MAX) return { ok: false, msg: `je selectie zit vol (maximaal ${ROSTER_MAX} renners, openstaande aanbiedingen meegeteld)` };
-    if (until < 2027 || until > 2029) return { ok: false, msg: 'een contract loopt t/m 2027, 2028 of 2029' };
+    if (until < Y() || until > (NY() + 1)) return { ok: false, msg: `een contract loopt t/m ${Y()}, ${NY()} of ${NY() + 1}` };
     if (fee < 0) return { ok: false, msg: 'ongeldige afkoopsom' };
   } else {
     if (row.team_id !== s.focus) return { ok: false, msg: 'dit is geen renner van jouw ploeg' };
-    if (until <= row.contract_until || until > 2030) return { ok: false, msg: `kies een einddatum na ${row.contract_until} (uiterlijk 2030)` };
+    if (until <= row.contract_until || until > (NY() + 2)) return { ok: false, msg: `kies een einddatum na ${row.contract_until} (uiterlijk ${NY() + 2})` };
     if (s.db.prepare('SELECT 1 FROM leaving WHERE rider_id = ?').get(id)) return { ok: false, msg: `${r.name} vertrekt na dit seizoen al naar een andere ploeg` };
   }
   if (clause != null && clause < 1000) clause = null;
@@ -235,7 +236,7 @@ function makeOffer(s: Season, id: number, kind: 'vrij' | 'verlenging' | 'koop' |
   const R = rng(hashSeed(`${s.seed}-offer-${id}-${s.date}`));
   const days = clear ? R.int(2, 4) : R.int(4, 10);
   s.db.prepare('INSERT INTO contract_offers (rider_id, kind, salary, until, made, decide, clause, fee) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, kind, salary, until, s.date, addDays(s.date, days), clause, fee);
-  return { ok: true, msg: kind === 'volgend' ? `Aanbod voor 2028 gedaan. ${fee ? `${s.teams.get(r.teamId)?.name} en ${r.name}` : r.name} laten het uiterlijk ${nlD(addDays(s.date, days))} weten.` : kind === 'koop' ? `Bod gedaan. ${s.teams.get(r.teamId)?.name} en ${r.name} laten het uiterlijk ${nlD(addDays(s.date, days))} weten.` : `Aanbod gedaan. ${r.name} denkt erover na en laat het uiterlijk ${nlD(addDays(s.date, days))} weten.` };
+  return { ok: true, msg: kind === 'volgend' ? `Aanbod voor ${NY()} gedaan. ${fee ? `${s.teams.get(r.teamId)?.name} en ${r.name}` : r.name} laten het uiterlijk ${nlD(addDays(s.date, days))} weten.` : kind === 'koop' ? `Bod gedaan. ${s.teams.get(r.teamId)?.name} en ${r.name} laten het uiterlijk ${nlD(addDays(s.date, days))} weten.` : `Aanbod gedaan. ${r.name} denkt erover na en laat het uiterlijk ${nlD(addDays(s.date, days))} weten.` };
 }
 export const offerContract = (s: Season, id: number, salary: number, until: number, clause: number | null = null) => makeOffer(s, id, 'vrij', salary, until, clause);
 export const offerExtension = (s: Season, id: number, salary: number, until: number, clause: number | null = null) => makeOffer(s, id, 'verlenging', salary, until, clause);
@@ -269,7 +270,7 @@ export function contractAdvice(s: Season, id: number): { who: string; text: stri
   // wat weet de adviseur? eigen renner exact; anders de schatting van de scout
   const sv = scoutView(s, id, 'average', row.average);
   const est = (sv.lo + sv.hi) / 2;
-  const until = mine ? Math.min(2030, Math.max(row.contract_until + 1, 2028)) : 2028;
+  const until = mine ? Math.min((NY() + 2), Math.max(row.contract_until + 1, NY())) : NY();
   const ask = mine ? extensionAsk(s, id, until) : askingSalary(s, id);
   // ploegniveau en behoefte
   const team = s.teams.get(s.focus)!;

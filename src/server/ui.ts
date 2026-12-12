@@ -1,9 +1,10 @@
 import { VERSION } from './version.ts';
+import { Y } from '../game/year.ts';
 // Gedeelde UI-hulpfuncties voor de databrowser en de spelpagina's
 export const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 export const flag = (cc?: string | null) => cc ? String.fromCodePoint(...[...cc.toUpperCase()].map(c => 0x1f1a5 + c.charCodeAt(0))) : '';
 export const eur = (n: number) => '€ ' + Math.round(n).toLocaleString('nl-NL');
-export const age = (b?: string | null) => b ? Math.floor((Date.parse('2027-01-01') - Date.parse(b)) / 31557600000) : '';
+export const age = (b?: string | null) => b ? Math.floor((Date.parse(`${Y()}-01-01`) - Date.parse(b)) / 31557600000) : '';
 export const PROFILE = ['', 'Vlak', 'Heuvelachtig, vlakke finish', 'Heuvelachtig, aankomst bergop', 'Bergen, vlakke finish', 'Bergen, aankomst bergop'];
 export const KIND: Record<string, string> = { road: 'Wegrit', itt: 'Tijdrit', ttt: 'Ploegentijdrit', prologue: 'Proloog' };
 export const CLASS: Record<string, string> = { CLUB: 'Club (beloften)', LOC: 'Lokale/nationale selectie', WT: 'WorldTour', PRT: 'ProTeam', CT: 'Continental' };

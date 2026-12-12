@@ -12,8 +12,8 @@ import { balance } from './economy.ts';
 import { reputation } from './reputation.ts';
 import type { Goal } from './manager.ts';
 import { goalProgress } from './manager.ts';
+import { Y, NY, D } from './year.ts';
 
-export const YEAR = 2027;
 const contract = (s: Season) => JSON.parse(((s.db.prepare("SELECT value FROM game WHERE key = 'contract'").get() as any)?.value) ?? '{}');
 const eur = (n: number) => `€ ${Math.round(n).toLocaleString('nl-NL')}`;
 
@@ -30,7 +30,7 @@ export function setTrust(s: Season, v: number, why?: string) {
 /** Tevredenheid van het bestuur (in de code nog 'trust') */
 export const TRUST_NAME = (v: number) => v >= 75 ? 'groot' : v >= 50 ? 'redelijk' : v >= 30 ? 'wankel' : v >= 15 ? 'laag' : 'zeer laag';
 /** Blokkeert het bestuur nieuwe contracten? */
-export const boardBlocks = (s: Season) => trust(s) < 15 && salaryRoom(s, YEAR).room < 0;
+export const boardBlocks = (s: Season) => trust(s) < 15 && salaryRoom(s, Y()).room < 0;
 
 // ------------------------------------------------ salarisruimte
 export function riderBudget(s: Season, year: number) {
@@ -44,26 +44,26 @@ export function salaryRoom(s: Season, year: number, extraOffer?: { salary: numbe
   let pay = 0;
   for (const id of team.riders) {
     const row = s.db.prepare('SELECT salary, contract_until FROM riders WHERE id = ?').get(id) as any;
-    if (year === YEAR) { pay += row.salary ?? 0; continue; }
+    if (year === Y()) { pay += row.salary ?? 0; continue; }
     if (s.db.prepare('SELECT 1 FROM leaving WHERE rider_id = ?').get(id)) continue;
     const next = s.db.prepare('SELECT salary, until FROM contract_next WHERE rider_id = ?').get(id) as any;
     if (next && next.until >= year) pay += next.salary;
-    else if ((row.contract_until ?? YEAR) >= year) pay += row.salary ?? 0;
+    else if ((row.contract_until ?? Y()) >= year) pay += row.salary ?? 0;
   }
-  if (year > YEAR) pay += (s.db.prepare('SELECT COALESCE(sum(salary), 0) p FROM incoming WHERE until >= ?').get(year) as any).p;
+  if (year > Y()) pay += (s.db.prepare('SELECT COALESCE(sum(salary), 0) p FROM incoming WHERE until >= ?').get(year) as any).p;
   let reserved = 0;
   for (const o of s.db.prepare("SELECT * FROM contract_offers WHERE status = 'bedenktijd'").all() as any[]) {
-    if (o.kind === 'volgend' && year === YEAR) continue;
+    if (o.kind === 'volgend' && year === Y()) continue;
     if (o.until < year) continue;
-    if (o.kind === 'verlenging') { if (year > YEAR) reserved += o.salary - (s.db.prepare('SELECT salary FROM riders WHERE id = ?').get(o.rider_id) as any).salary * (((s.db.prepare('SELECT contract_until FROM riders WHERE id = ?').get(o.rider_id) as any).contract_until ?? YEAR) >= year ? 1 : 0); continue; }
+    if (o.kind === 'verlenging') { if (year > Y()) reserved += o.salary - (s.db.prepare('SELECT salary FROM riders WHERE id = ?').get(o.rider_id) as any).salary * (((s.db.prepare('SELECT contract_until FROM riders WHERE id = ?').get(o.rider_id) as any).contract_until ?? Y()) >= year ? 1 : 0); continue; }
     reserved += o.salary;
   }
   let offer = 0;
-  if (extraOffer && extraOffer.until >= year && (extraOffer.from ?? YEAR) <= year) {
+  if (extraOffer && extraOffer.until >= year && (extraOffer.from ?? Y()) <= year) {
     offer = extraOffer.salary;
     if (extraOffer.riderId && s.riders.get(extraOffer.riderId)?.teamId === s.focus) {   // verlenging: alleen het verschil, en alleen vanaf 2028
-      if (year === YEAR) offer = 0;
-      else { const row = s.db.prepare('SELECT salary, contract_until FROM riders WHERE id = ?').get(extraOffer.riderId) as any; if ((row.contract_until ?? YEAR) >= year) offer -= row.salary; }
+      if (year === Y()) offer = 0;
+      else { const row = s.db.prepare('SELECT salary, contract_until FROM riders WHERE id = ?').get(extraOffer.riderId) as any; if ((row.contract_until ?? Y()) >= year) offer -= row.salary; }
     }
   }
   const budget = riderBudget(s, year);
@@ -71,10 +71,10 @@ export function salaryRoom(s: Season, year: number, extraOffer?: { salary: numbe
   return { budget, pay, reserved, room, rows: [{ label: 'Rennersbudget bestuur', amount: budget }, { label: 'Salarissen', amount: -pay }, { label: 'Gereserveerd (bedenktijd)', amount: -reserved }, ...(offer ? [{ label: 'Dit aanbod', amount: -offer }] : [])] };
 }
 /** Korte regel voor bij een contractformulier */
-export function roomLine(s: Season, salary: number, until: number, riderId?: number, from = YEAR) {
-  const now = salaryRoom(s, YEAR, { salary, until, riderId, from }), next = salaryRoom(s, YEAR + 1, { salary, until, riderId, from });
+export function roomLine(s: Season, salary: number, until: number, riderId?: number, from = Y()) {
+  const now = salaryRoom(s, Y(), { salary, until, riderId, from }), next = salaryRoom(s, Y() + 1, { salary, until, riderId, from });
   const c = (v: number) => `<b style="color:${v < 0 ? '#ff7a7a' : 'var(--ok, #6fdc8c)'}">${v < 0 ? '−' : ''}${eur(Math.abs(v))}</b>`;
-  return `Na dit aanbod: salarisruimte ${YEAR} ${c(now.room)} · ${YEAR + 1} ${c(next.room)}${now.room < 0 || next.room < 0 ? ' – over het budget: het verschil komt uit de kas en het bestuur kijkt mee' : ''}`;
+  return `Na dit aanbod: salarisruimte ${Y()} ${c(now.room)} · ${Y() + 1} ${c(next.room)}${now.room < 0 || next.room < 0 ? ' – over het budget: het verschil komt uit de kas en het bestuur kijkt mee' : ''}`;
 }
 
 // ------------------------------------------------ maandelijkse reactie van het bestuur
@@ -82,7 +82,7 @@ export function roomLine(s: Season, salary: number, until: number, riderId?: num
 export function goalsOnTrack(s: Season): { score: number; text: string } {
   const k = contract(s); const goals: Goal[] = k.goals ?? [];
   if (!goals.length) return { score: 0, text: 'geen doelen' };
-  const frac = clamp((Date.parse(s.date) - Date.parse('2027-01-01')) / (365 * 864e5), 0.05, 1);
+  const frac = clamp((Date.parse(s.date) - Date.parse(D('01-01'))) / (365 * 864e5), 0.05, 1);
   let on = 0, behind = 0;
   for (const g of goals) {
     const p = goalProgress(s, g);
@@ -94,7 +94,7 @@ export function goalsOnTrack(s: Season): { score: number; text: string } {
 }
 /** De factoren achter de tevredenheid, voor het bestuursscherm */
 export function satisfactionFactors(s: Season) {
-  const r = salaryRoom(s, YEAR); const g = goalsOnTrack(s); const cash = balance(s.db);
+  const r = salaryRoom(s, Y()); const g = goalsOnTrack(s); const cash = balance(s.db);
   const conds = conditions(s).map(c => ({ c, p: goalProgress(s, c.goal) }));
   return [
     { label: 'Doelen', good: g.score >= 0, text: g.text },
@@ -108,7 +108,7 @@ export function boardMonthly(s: Season, d: string) {
   const g = goalsOnTrack(s);
   if (g.score) setTrust(s, trust(s) + g.score, g.score > 0 ? `doelen op schema (${g.text})` : `doelen lopen achter (${g.text})`);
   if (balance(s.db) < 0) setTrust(s, trust(s) - 1, 'de kas staat rood');
-  const r = salaryRoom(s, YEAR);
+  const r = salaryRoom(s, Y());
   if (r.room < 0) {
     const pct = -r.room / Math.max(1, r.budget);
     const drop = Math.round(clamp(3 + pct * 40, 3, 15));
@@ -140,7 +140,7 @@ export function requestMore(s: Season, amount: number, reason: string, riderId: 
 export function boardDaily(s: Season, d: string) {
   for (const q of s.db.prepare("SELECT * FROM board_requests WHERE status = 'wacht' AND decide <= ?").all(d) as any[]) {
     const R = rng(hashSeed(`${s.seed}-besluit-${q.id}`));
-    const budget = riderBudget(s, YEAR);
+    const budget = riderBudget(s, Y());
     const frac = q.amount / Math.max(1, budget);
     const rep = reputation(s).score;
     const cash = balance(s.db);
@@ -150,16 +150,16 @@ export function boardDaily(s: Season, d: string) {
     let score = trust(s) / 100 * 0.45 + rep / 100 * 0.3 + clamp(cash / Math.max(1, budget), -0.5, 1) * 0.25 + (riderGood ? 0.1 : 0) + (q.reason === 'vervanging' ? 0.05 : 0)
       - clamp(frac * 1.6, 0, 0.6) - asked * 0.04 + R.normal(0, 0.06);
     let status: string, granted = 0, cond: Goal | null = null, text: string;
-    if (score >= 0.5) { status = 'ja'; granted = q.amount; text = `Het bestuur gaat akkoord: het rennersbudget gaat ${eur(granted)} omhoog, ook voor 2028.`; }
+    if (score >= 0.5) { status = 'ja'; granted = q.amount; text = `Het bestuur gaat akkoord: het rennersbudget gaat ${eur(granted)} omhoog, ook voor ${NY()}.`; }
     else if (score >= 0.38) {
       status = 'voorwaarde'; granted = q.amount;
       const wins = (s.db.prepare(`SELECT count(*) n FROM results x JOIN startlist sl ON sl.race_id = x.race_id AND sl.rider_id = x.rider_id WHERE sl.team_id = ? AND x.rank = 1`).get(s.focus) as any).n;
       cond = { type: 'wins', target: wins + clamp(Math.round(frac * 20), 1, 4), label: `Voorwaarde extra salarisruimte: minimaal ${wins + clamp(Math.round(frac * 20), 1, 4)} zeges dit seizoen` };
-      text = `Het bestuur gaat akkoord (${eur(granted)} erbij, ook voor 2028), op voorwaarde dat jullie dit seizoen minimaal ${cond.target} zeges halen. Lukt dat niet, dan daalt de tevredenheid flink.`;
-    } else if (score >= 0.25) { status = 'deels'; granted = Math.round(q.amount * 0.5 / 1000) * 1000; text = `Het bestuur geeft de helft: ${eur(granted)} extra rennersbudget, ook voor 2028.`; }
+      text = `Het bestuur gaat akkoord (${eur(granted)} erbij, ook voor ${NY()}), op voorwaarde dat jullie dit seizoen minimaal ${cond.target} zeges halen. Lukt dat niet, dan daalt de tevredenheid flink.`;
+    } else if (score >= 0.25) { status = 'deels'; granted = Math.round(q.amount * 0.5 / 1000) * 1000; text = `Het bestuur geeft de helft: ${eur(granted)} extra rennersbudget, ook voor ${NY()}.`; }
     else { status = 'nee'; text = trust(s) < 40 ? 'Het bestuur weigert: het is daarvoor nu niet tevreden genoeg.' : frac > 0.3 ? 'Het bestuur weigert: dit is te veel in één keer.' : cash < 0 ? 'Het bestuur weigert: de kas staat er niet goed voor.' : 'Het bestuur weigert: het ziet er nu geen reden voor.'; }
     s.db.prepare('UPDATE board_requests SET status = ?, granted = ?, cond = ?, answer = ?, answered = ? WHERE id = ?').run(status, granted, cond ? JSON.stringify(cond) : null, text, d, q.id);
-    if (granted) { const ins = s.db.prepare('INSERT INTO budget_adj (year, amount, source) VALUES (?, ?, ?)'); ins.run(YEAR, granted, `verzoek ${q.id}`); ins.run(YEAR + 1, granted, `verzoek ${q.id}`); }
+    if (granted) { const ins = s.db.prepare('INSERT INTO budget_adj (year, amount, source) VALUES (?, ?, ?)'); ins.run(Y(), granted, `verzoek ${q.id}`); ins.run(Y() + 1, granted, `verzoek ${q.id}`); }
     s.message('bestuur', `Bestuur: verzoek om meer salarisruimte – ${status === 'ja' ? 'akkoord' : status === 'voorwaarde' ? 'akkoord met voorwaarde' : status === 'deels' ? 'deels toegekend' : 'geweigerd'}`, text, `verzoek:${q.id}`);
   }
 }

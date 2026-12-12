@@ -17,7 +17,7 @@ if (cmd === 'new') {
   console.log(`Nieuw spel "${name}" (seed ${r.seed}): ${r.generated} renners gegenereerd, ${r.nationalChampionships} nationale kampioenschappen.`);
 } else if (cmd === 'play') {
   const s = new Season(name);
-  const until = opt('einde') ? '2027-12-31' : opt('tot') ?? addDays(s.date, +(opt('dagen') ?? 7) - 1);
+  const until = opt('einde') ? `${s.date.slice(0, 4)}-12-31` : opt('tot') ?? addDays(s.date, +(opt('dagen') ?? 7) - 1);
   const r = s.advance(until);
   console.log(`Gespeeld t/m ${until}: ${r.races} koersen in ${r.ms} ms. Datum nu: ${r.date}.`);
   if (s.log.length) console.log(`(${s.log.length} terugtrekkingen)`);

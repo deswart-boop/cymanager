@@ -15,11 +15,12 @@ import type { Season } from './season.ts';
 import type { RaceSpec } from './fit.ts';
 import { book, clearScoutCache } from './economy.ts';
 import { riderRow, askingSalary, willing, nlD, TYPES, ROSTER_MAX } from './scouting.ts';
+import { Y, NY, D } from './year.ts';
 
-export const CONTI_WINDOW: [string, string] = ['2027-06-01', '2027-07-15'];
-export const DIRECT_WINDOW: [string, string] = ['2027-08-01', '2027-08-15'];
-export const INTEREST_FROM = '2027-06-01';
-export const STAGE_FROM = '2027-08-01';
+export const contiWindow = (): [string, string] => [D('06-01'), D('07-15')];
+export const directWindow = (): [string, string] => [D('08-01'), D('08-15')];
+export const interestFrom = () => D('06-01');
+export const stageFrom = () => D('08-01');
 export const STAGE_MAX = 2;
 export const AGENT_PCT = 0.05;
 export const TRAINING_COMP = 2000;
@@ -28,12 +29,12 @@ export const inWindow = (d: string, w: [string, string]) => d >= w[0] && d <= w[
 
 // ------------------------------------------------ marktwaarde en clausule
 /** Deel van het seizoen dat nog over is (0–1) */
-const seasonLeft = (d: string) => clamp((Date.parse('2027-12-31') - Date.parse(d)) / (365 * 864e5), 0, 1);
+const seasonLeft = (d: string) => clamp((Date.parse(D('12-31')) - Date.parse(d)) / (365 * 864e5), 0, 1);
 /** Wat een renner waard is voor een andere ploeg (afkoopsom zonder toeval).
  *  now = hij vertrekt meteen (rest van dit seizoen telt mee), anders na het seizoen. */
 export function marketValue(s: Season, id: number, now = false) {
   const row = riderRow(s, id); const age = s.riders.get(id)?.age ?? 27;
-  const after = Math.max(0, (row.contract_until ?? 2027) - 2027);
+  const after = Math.max(0, (row.contract_until ?? Y()) - Y());
   const years = now ? after + seasonLeft(s.date) : Math.max(1, after);
   const salary = Math.max(row.salary || 0, askingSalary(s, id));
   const level = row.average >= 52 ? 6000 * Math.exp((row.average - 55) / 6) : 2000;
@@ -95,13 +96,13 @@ export const rosterCount = (s: Season) => (s.teams.get(s.focus!)?.riders ?? []).
 // ------------------------------------------------ dagelijks
 export function marketDaily(s: Season, date: string) {
   if (!s.manual || !s.focus) return;
-  if (date === CONTI_WINDOW[0] || (date > CONTI_WINDOW[0] && date <= CONTI_WINDOW[1] && !s.db.prepare('SELECT 1 FROM released').get())) releasePros(s, date);
-  if (date === CONTI_WINDOW[1]) {
+  if (date === contiWindow()[0] || (date > contiWindow()[0] && date <= contiWindow()[1] && !s.db.prepare('SELECT 1 FROM released').get())) releasePros(s, date);
+  if (date === contiWindow()[1]) {
     const n = (s.db.prepare("SELECT count(*) n FROM contract_offers WHERE kind = 'koop' AND status = 'bedenktijd'").get() as any).n;
     s.message('transfer', 'Het Continental-venster sluit vandaag', `Na vandaag kun je tot het eind van het seizoen geen renners meer overnemen van andere ploegen.${n ? ` Je hebt nog ${n} lopend${n > 1 ? 'e' : ''} aanbod; dat wordt nog afgehandeld.` : ''}`, 'transfermarkt');
   }
-  if (date === STAGE_FROM) s.message('transfer', 'Stagiaires toegestaan vanaf vandaag', `Tot het eind van het seizoen mag je ${STAGE_MAX} beloften als stagiaire laten meerijden in .1- en .2-koersen. Laat je scout Italiaanse clubs afzoeken (Scouting → Beloften zoeken).`, 'transfermarkt');
-  if (date === DIRECT_WINDOW[0]) s.message('transfer', 'Registratieperiode 1–15 augustus', 'Tot en met 15 augustus kunnen renners met directe ingang van ploeg wisselen. Grotere ploegen kunnen nu een bod doen om een renner meteen mee te nemen.', 'transfermarkt');
+  if (date === stageFrom()) s.message('transfer', 'Stagiaires toegestaan vanaf vandaag', `Tot het eind van het seizoen mag je ${STAGE_MAX} beloften als stagiaire laten meerijden in .1- en .2-koersen. Laat je scout Italiaanse clubs afzoeken (Scouting → Beloften zoeken).`, 'transfermarkt');
+  if (date === directWindow()[0]) s.message('transfer', 'Registratieperiode 1–15 augustus', 'Tot en met 15 augustus kunnen renners met directe ingang van ploeg wisselen. Grotere ploegen kunnen nu een bod doen om een renner meteen mee te nemen.', 'transfermarkt');
   stageRequests(s, date);
 }
 
@@ -129,7 +130,7 @@ export function buyBlocked(s: Season, id: number): string | null {
   if (r.teamId === s.focus) return 'dit is je eigen renner';
   if (r.teamClass === 'FA' || r.teamClass === 'CLUB') return null;   // gaat via contract of stage
   if (r.teamClass === 'LOC') return 'renners van lokale en nationale selecties rijden niet als prof; ze kunnen niet worden overgenomen';
-  if (!inWindow(s.date, CONTI_WINDOW)) return `tijdens het seizoen mag een renner alleen tussen 1 juni en 15 juli naar een Continental-ploeg overstappen (overnames voor volgend seizoen komen in fase 6)`;
+  if (!inWindow(s.date, contiWindow())) return `tijdens het seizoen mag een renner alleen tussen 1 juni en 15 juli naar een Continental-ploeg overstappen (vanaf 1 augustus kun je hem wel voor volgend seizoen contracteren)`;
   if (r.teamClass !== 'CT' && !isReleased(s, id)) return 'renners van WorldTeams en ProTeams kun je alleen overnemen als hun ploeg ze laat gaan';
   if (r.teamClass === 'CT' && (s.teams.get(r.teamId)?.riders.length ?? 0) <= 8) return `${s.teams.get(r.teamId)?.name} heeft minimaal 8 renners nodig en laat niemand meer gaan`;
   return null;
@@ -195,13 +196,13 @@ export function ensureProspects(db: DatabaseSync, seed: number) {
   const insT = db.prepare("INSERT OR IGNORE INTO teams (id, name, class, country, src_slug) VALUES (?, ?, 'CLUB', 'it', NULL)");
   const insR = db.prepare(`INSERT INTO riders (id, src_slug, first_name, last_name, full_name, nation, birthdate, team_id, contract_until, contract_known, src_points,
     ${KEYS.join(', ')}, average, rating_source, aggression, positioning, recovery, crash_risk, potential, salary)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 2027, 1, 0, ${KEYS.map(() => '?').join(', ')}, ?, 'club', ?, ?, ?, ?, ?, 0)`);
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${Y()}, 1, 0, ${KEYS.map(() => '?').join(', ')}, ?, 'club', ?, ?, ?, ?, ?, 0)`);
   const insS = db.prepare("INSERT OR IGNORE INTO rider_state (rider_id, form_base, fatigue, race_days, target_days, leader, peaks, program) VALUES (?, 1, 0, 0, 40, 0, '[]', '[]')");
   for (const p of list) {
     const clubId = 'club-' + slug(p.club);
     insT.run(clubId, p.club);
     const born = p.born ?? 2008 - R.int(0, 4);
-    const age = 2027 - born;
+    const age = Y() - born;
     const type = p.type && PROFILES[p.type] ? p.type : R.pick(Object.keys(PROFILES));
     const talent = R.next();
     const avg = p.avg ?? clamp(Math.round(40 + (age - 18) * 2.2 + R.normal(0, 3.5) + (talent > 0.92 ? 4 : 0)), 34, 57);
@@ -235,7 +236,7 @@ export function prospectTip(s: Season, type: string | undefined, scoutQ: number,
 export function stageBlocked(s: Season, id: number): string | null {
   const r = s.riders.get(id); if (!r) return 'onbekende renner';
   if (r.teamClass !== 'CLUB') return 'alleen clubrenners (beloften zonder UCI-ploeg) kunnen stagiaire worden';
-  if (s.date < STAGE_FROM) return 'stagiaires mogen pas vanaf 1 augustus meerijden';
+  if (s.date < stageFrom()) return 'stagiaires mogen pas vanaf 1 augustus meerijden';
   if (r.age > 23) return 'stagiaires zijn beloften (t/m 23 jaar)';
   if (mk(s).stag.size >= STAGE_MAX) return `je hebt al ${STAGE_MAX} stagiaires (UCI-maximum voor Continental-ploegen)`;
   if (!isKnownProspect(s, id)) return 'laat je scout eerst Italiaanse clubs afzoeken';
@@ -245,7 +246,7 @@ export function takeStagiaire(s: Season, id: number) {
   const no = stageBlocked(s, id); if (no) return no;
   const r = s.riders.get(id)!; const club = r.teamId; const clubName = r.teamName;
   s.db.prepare('INSERT OR REPLACE INTO stagiaires (rider_id, club_id, since) VALUES (?, ?, ?)').run(id, club, s.date);
-  moveRider(s, id, s.focus!, 0, 2027);
+  moveRider(s, id, s.focus!, 0, Y());
   s.db.prepare('INSERT OR REPLACE INTO scout_known (rider_id, date) VALUES (?, ?)').run(id, s.date);
   clearScoutCache(s);
   const st = s.state.get(id); if (st) st.target_days = 12;
@@ -260,7 +261,7 @@ function stageRequests(s: Season, date: string) {
   for (const q of s.db.prepare("SELECT * FROM stage_away WHERE status = 'gevraagd' AND asked < ?").all(addDays(date, -7)) as any[]) {
     s.db.prepare("UPDATE stage_away SET status = 'verlopen' WHERE rider_id = ?").run(q.rider_id);
   }
-  if (date < STAGE_FROM || date > '2027-09-15' || new Date(date + 'T12:00:00Z').getUTCDay() !== 1) return;
+  if (date < stageFrom() || date > D('09-15') || new Date(date + 'T12:00:00Z').getUTCDay() !== 1) return;
   if ((s.db.prepare('SELECT count(*) n FROM stage_away').get() as any).n >= 2) return;
   const R = rng(hashSeed(`${s.seed}-stagevraag-${date}`));
   const bigger = [...s.teams.values()].filter(t => t.class === 'WT' || t.class === 'PRT');
@@ -317,7 +318,7 @@ export function transferStop(s: Season, d: string): string | null {
   if (br) return `melding:Het bestuur heeft gereageerd op je verzoek om meer salarisruimte.`;
   if (delegationMode(s.db, 'contracten') === 'automatisch') return null;
   const nb = s.db.prepare("SELECT * FROM transfer_bids WHERE status = 'open' AND made = ? LIMIT 1").get(prev) as any;
-  if (nb) return `melding:${nb.fee ? `${team(nb.team_id)} doet een bod van € ${nb.fee.toLocaleString('nl-NL')} op ${name(nb.rider_id)}` : `${team(nb.team_id)} wil ${name(nb.rider_id)} voor 2028 (zijn contract loopt af)`}. Reageer vóór ${nlD(nb.expires)}.`;
+  if (nb) return `melding:${nb.fee ? `${team(nb.team_id)} doet een bod van € ${nb.fee.toLocaleString('nl-NL')} op ${name(nb.rider_id)}` : `${team(nb.team_id)} wil ${name(nb.rider_id)} voor ${NY()} (zijn contract loopt af)`}. Reageer vóór ${nlD(nb.expires)}.`;
   const sq = s.db.prepare("SELECT * FROM stage_away WHERE status = 'gevraagd' AND asked = ? LIMIT 1").get(prev) as any;
   if (sq) return `melding:${team(sq.team_id)} wil ${name(sq.rider_id)} als stagiaire. Beslis vóór ${nlD(addDays(sq.asked, 7))}.`;
   const db2 = s.db.prepare("SELECT * FROM transfer_bids WHERE status = 'open' AND expires = ? LIMIT 1").get(d) as any;
@@ -340,29 +341,29 @@ let answerBidLazy: (s: Season, id: number, sell: boolean) => unknown = () => nul
 export const setAnswerBid = (f: typeof answerBidLazy) => { answerBidLazy = f; };
 
 // ------------------------------------------------ v0.11.2: contracten en overnames voor 2028
-export const NEXT_YEAR = 2028;
+
 /** Datum waarop een renner met aflopend contract elders tekent (betere renners eerder); null = blijft zonder ploeg */
 export function signsElsewhereOn(s: Season, id: number): string | null {
   const r = s.riders.get(id); if (!r) return null;
   const R = rng(hashSeed(`${s.seed}-elders-${id}`));
   if (r.avg < 48 && R.next() < 0.6) return null;
   const days = Math.round(clamp((76 - r.avg) * 3.2 + R.range(-15, 45), 0, 150));
-  return addDays(TRANSFER_DATE, days);
+  return addDays(transferDate(), days);
 }
-const TRANSFER_DATE = '2027-08-01';
+const transferDate = () => D('08-01');
 export const isIncoming = (s: Season, id: number) => s.db.prepare('SELECT * FROM incoming WHERE rider_id = ?').get(id) as any;
 /** Aantal renners in de selectie van 2028 (blijvers + aanwinsten + openstaande aanbiedingen voor 2028) */
-export function roster2028(s: Season) {
+export function rosterNext(s: Season) {
   const team = s.teams.get(s.focus!)!;
   let n = 0;
   for (const id of team.riders) {
     if (isStagiaire(s, id) && !s.db.prepare('SELECT 1 FROM contract_next WHERE rider_id = ?').get(id)) continue;
     if (s.db.prepare('SELECT 1 FROM leaving WHERE rider_id = ?').get(id)) continue;
     const row = riderRow(s, id);
-    if ((row.contract_until ?? 2027) >= NEXT_YEAR || s.db.prepare('SELECT 1 FROM contract_next WHERE rider_id = ?').get(id)) n++;
+    if ((row.contract_until ?? Y()) >= NY() || s.db.prepare('SELECT 1 FROM contract_next WHERE rider_id = ?').get(id)) n++;
   }
   n += (s.db.prepare('SELECT count(*) n FROM incoming').get() as any).n;
-  n += (s.db.prepare("SELECT count(*) n FROM contract_offers WHERE status = 'bedenktijd' AND (kind = 'volgend' OR (kind IN ('vrij', 'koop') AND until >= 2028))").get() as any).n;
+  n += (s.db.prepare(`SELECT count(*) n FROM contract_offers WHERE status = 'bedenktijd' AND (kind = 'volgend' OR (kind IN ('vrij', 'koop') AND until >= ${NY()}))`).get() as any).n;
   return n;
 }
 /** Kan de speler deze renner (van een andere ploeg) nu contracteren voor 2028? null = ja */
@@ -371,15 +372,15 @@ export function nextBlocked(s: Season, id: number): string | null {
   if (r.teamId === s.focus) return 'dit is je eigen renner';
   if (r.teamClass === 'LOC') return 'renners van lokale en nationale selecties rijden niet als prof';
   if (r.teamClass === 'CLUB' || r.teamClass === 'FA') return 'gebruik een gewoon contract of een stage';
-  if (s.date < TRANSFER_DATE) return 'contracten voor volgend seizoen mogen vanaf 1 augustus worden aangekondigd';
-  if (isIncoming(s, id)) return 'hij komt al naar jullie in 2028';
+  if (s.date < transferDate()) return 'contracten voor volgend seizoen mogen vanaf 1 augustus worden aangekondigd';
+  if (isIncoming(s, id)) return `hij komt al naar jullie in ${NY()}`;
   const row = riderRow(s, id);
-  if ((row.contract_until ?? 2027) <= 2027) { const on = signsElsewhereOn(s, id); if (on && s.date >= on) return 'hij heeft voor 2028 al bij een andere ploeg getekend'; }
-  if (roster2028(s) >= ROSTER_MAX) return `je selectie voor 2028 zit vol (maximaal ${ROSTER_MAX}, openstaande aanbiedingen meegeteld)`;
+  if ((row.contract_until ?? Y()) <= Y()) { const on = signsElsewhereOn(s, id); if (on && s.date >= on) return `hij heeft voor ${NY()} al bij een andere ploeg getekend`; }
+  if (rosterNext(s) >= ROSTER_MAX) return `je selectie voor ${NY()} zit vol (maximaal ${ROSTER_MAX}, openstaande aanbiedingen meegeteld)`;
   return null;
 }
 /** Afkoopsom voor volgend seizoen (0 bij aflopend contract) */
-export const nextFee = (s: Season, id: number) => (riderRow(s, id).contract_until ?? 2027) <= 2027 ? 0 : Math.round(marketValue(s, id) * 1.05 / 1000) * 1000;
+export const nextFee = (s: Season, id: number) => (riderRow(s, id).contract_until ?? Y()) <= Y() ? 0 : Math.round(marketValue(s, id) * 1.05 / 1000) * 1000;
 export function nextSalaryAsk(s: Season, id: number) {
   const r = s.riders.get(id)!; const row = riderRow(s, id);
   const keep = r.teamClass === 'WT' ? 0.6 : r.teamClass === 'PRT' ? 0.8 : 1;
@@ -388,7 +389,7 @@ export function nextSalaryAsk(s: Season, id: number) {
 export function decideNext(s: Season, o: any): { ok: boolean; msg: string; counter?: number } {
   const r = s.riders.get(o.rider_id)!; const from = s.teams.get(r.teamId);
   const row = riderRow(s, o.rider_id);
-  const expiring = (row.contract_until ?? 2027) <= 2027;
+  const expiring = (row.contract_until ?? Y()) <= Y();
   if (expiring) { const on = signsElsewhereOn(s, o.rider_id); if (on && on <= s.date && on < o.made) return { ok: false, msg: `${r.name} had al bij een andere ploeg getekend` }; }
   const no = willing(s, o.rider_id); if (no) return { ok: false, msg: `${r.name} ${no}` };
   const R = rng(hashSeed(`${s.seed}-volgend-${o.id}`));
@@ -397,13 +398,13 @@ export function decideNext(s: Season, o: any): { ok: boolean; msg: string; count
     if (o.fee < need * 0.85) return { ok: false, msg: `${from?.name} vindt ${eur(o.fee)} veel te weinig om ${r.name} na dit seizoen te laten gaan` };
     if (o.fee < need) return { ok: false, msg: `${from?.name} wil ${r.name} na dit seizoen laten gaan voor ± ${eur(Math.round(need / 1000) * 1000)}`, counter: Math.round(need / 1000) * 1000 };
   }
-  const ask = nextSalaryAsk(s, o.rider_id) * clauseFactor(s, o.rider_id, o.clause) * (expiring && s.date > '2027-10-01' ? 0.95 : 1);
+  const ask = nextSalaryAsk(s, o.rider_id) * clauseFactor(s, o.rider_id, o.clause) * (expiring && s.date > D('10-01') ? 0.95 : 1);
   if (o.salary < ask * 0.8) return { ok: false, msg: `${r.name} vindt ${eur(o.salary)} per jaar veel te weinig` };
   if (o.salary < ask * 0.95) return { ok: false, msg: `${r.name} wil wel komen, maar vraagt ± ${eur(Math.round(ask / 500) * 500)} per jaar`, counter: Math.round(ask / 500) * 500 };
   s.db.prepare('INSERT OR REPLACE INTO incoming (rider_id, from_team, salary, until, fee, signed) VALUES (?, ?, ?, ?, ?, ?)').run(o.rider_id, r.teamId, o.salary, o.until, o.fee || 0, s.date);
   if (o.clause) s.db.prepare('INSERT OR REPLACE INTO buyout_clause (rider_id, amount) VALUES (?, ?)').run(o.rider_id, o.clause);
   if (o.fee) book(s.db, s.date, 'transfer', -o.fee, `Afkoopsom ${r.name} (van ${from?.name}, overstap per 1 januari)`);
   book(s.db, s.date, 'zaakwaarnemer', -o.salary * AGENT_PCT, `Zaakwaarnemer ${r.name} (5% van het eerste jaarsalaris)`);
-  s.message('contract', `${r.name} tekent voor 2028`, `${r.name} komt per 1 januari 2028 over van ${from?.name}${o.fee ? ` (afkoopsom ${eur(o.fee)})` : ' (geen afkoopsom: zijn contract loopt af)'}. Contract t/m ${o.until}, ${eur(o.salary)} per jaar. Tot die tijd rijdt hij voor ${from?.name}.`, `renner:${o.rider_id}`);
-  return { ok: true, msg: `${r.name} tekent voor 2028!` };
+  s.message('contract', `${r.name} tekent voor ${NY()}`, `${r.name} komt per 1 januari ${NY()} over van ${from?.name}${o.fee ? ` (afkoopsom ${eur(o.fee)})` : ' (geen afkoopsom: zijn contract loopt af)'}. Contract t/m ${o.until}, ${eur(o.salary)} per jaar. Tot die tijd rijdt hij voor ${from?.name}.`, `renner:${o.rider_id}`);
+  return { ok: true, msg: `${r.name} tekent voor ${NY()}!` };
 }

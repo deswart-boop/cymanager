@@ -103,8 +103,8 @@ function addNationalChampionships(db: DatabaseSync, R: Rng) {
 import { countryName as nameOf } from './world.ts';
 
 // ------------------------------------------------ toestand en doelen per renner
-function initRiderState(db: DatabaseSync, R: Rng) {
-  const riders = db.prepare(`SELECT r.id, r.average, r.team_id, COALESCE(t.class, 'FA') cls FROM riders r LEFT JOIN teams t ON t.id = r.team_id`).all() as any[];
+export function initRiderState(db: DatabaseSync, R: Rng) {
+  const riders = db.prepare(`SELECT r.id, r.average, r.team_id, COALESCE(t.class, 'FA') cls FROM riders r LEFT JOIN teams t ON t.id = r.team_id WHERE r.team_id IS NULL OR r.team_id != '_gestopt'`).all() as any[];
   // kopmannen: per WT/PRT-ploeg de beste 3, plus iedereen met gemiddeld >= 85
   const byTeam = new Map<string, any[]>();
   for (const r of riders) if (r.team_id) (byTeam.get(r.team_id) ?? byTeam.set(r.team_id, []).get(r.team_id)!).push(r);

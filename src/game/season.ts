@@ -29,10 +29,13 @@ import { decideStaffOffers } from './staffcontract.ts';
 import { monthReportDaily } from './monthreport.ts';
 import { trainingDaily } from './training.ts';
 import { foundingDaily } from './founding.ts';
+import { careerDaily, managerOffer } from './career.ts';
+import { newSeason } from './rollover.ts';
 import { autoRoles, getStagePlan, stagePlanToSim } from './manager.ts';
 import { developMonthly, snapshotStart } from './development.ts';
 import { reputation, logReputation } from './reputation.ts';
 import { materialOf, applyMaterial, mechFactorOf, recoveryFactorOf, staffQ, dsBonusOf, raceFinances, monthlyFinances, maybeSponsorOffer, expireOffers, campsDaily, delegationMode, autoProgram } from './economy.ts';
+import { D, setYear, yearStart, FIRST_YEAR } from './year.ts';
 
 interface State { form_base: number; fatigue: number; injury_until: string | null; injury: string | null; race_days: number; target_days: number;
   busy_until: string | null; leader: number; peaks: { date: string; race: string }[]; program: string[] }
@@ -43,16 +46,19 @@ const STAGE_LOAD = (kind: string, profile: number) => kind !== 'road' ? 0.035 : 
 
 export class Season {
   db: DatabaseSync;
-  date: string;
-  seed: number;
-  focus: string | null;
+  date!: string;
+  seed!: number;
+  year = 2027;
+  /** wordt door de server gezet: seizoensrapport bewaren vlak voor de jaarwissel */
+  beforeRollover?: (s: Season) => void;
+  focus!: string | null;
   manual = false;          // speler bestuurt de focusploeg
   phase = 'spel';
-  R: Rng;
+  R!: Rng;
   riders = new Map<number, SimRider & { teamClass: string; avg: number }>();
   state = new Map<number, State>();
   teams = new Map<string, Team>();
-  specs: RaceSpec[];
+  specs: RaceSpec[] = [];
   specById = new Map<string, RaceSpec>();
   entries = new Map<string, Map<string, string>>();          // race -> team -> how
   committed = new Map<string, Map<string, number>>();         // team -> date -> renners vastgelegd
@@ -70,8 +76,19 @@ export class Season {
     try { fixTttPoints(this.db); } catch { /* geen spelgegevens */ }
     for (const sql of ['ALTER TABLE staff ADD COLUMN parttime INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE transfer_bids ADD COLUMN direct INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE contract_offers ADD COLUMN fee INTEGER NOT NULL DEFAULT 0', 'ALTER TABLE contract_offers ADD COLUMN clause INTEGER']) { try { this.db.exec(sql); } catch { /* bestaat al */ } }
+    try { this.db.exec('ALTER TABLE riders ADD COLUMN retired INTEGER NOT NULL DEFAULT 0'); } catch { /* bestaat al */ }
+    this.load();
+  }
+
+  /** (Opnieuw) inlezen van de spelwereld uit de database – ook na de jaarwissel */
+  load() {
+    this.riders = new Map(); this.state = new Map(); this.teams = new Map(); this.specs = []; this.specById = new Map();
+    this.entries = new Map(); this.status = new Map(); this.committed = new Map(); this.live = new Map(); this.fitCache = new Map();
+    for (const k of Object.keys(this)) if (k.startsWith('_')) delete (this as any)[k];   // caches van modules
+    this._ts = { date: '', map: new Map<string, number>() };
     const g = Object.fromEntries((this.db.prepare('SELECT key, value FROM game').all() as any[]).map(r => [r.key, r.value]));
     this.date = g.date ?? SEASON_START; this.seed = +g.seed; this.focus = g.focus_team ?? null;
+    this.year = +(g.season ?? FIRST_YEAR); setYear(this.year);
     if (g.seed && this.db.prepare('SELECT 1 FROM rider_state LIMIT 1').get()) { ensureProspects(this.db, this.seed); ensureLocalTeams(this.db, this.seed); }   // v0.11: Italiaanse clubs, v0.11.2: lokale ploegen
     this.manual = g.control === 'speler' && !!this.focus; this.phase = g.phase ?? 'spel';
     this.R = rng(hashSeed(`${this.seed}-${this.date}`));
@@ -79,7 +96,7 @@ export class Season {
       this.riders.set(row.id, { ...toSimRider(row), teamClass: row.team_class, avg: row.average });
     }
     for (const s of this.db.prepare('SELECT * FROM rider_state').all() as any[]) this.state.set(s.rider_id, { ...s, peaks: JSON.parse(s.peaks || '[]'), program: JSON.parse(s.program || '[]') });
-    for (const t of this.db.prepare('SELECT * FROM teams').all() as any[]) this.teams.set(t.id, { ...t, strength: 0, riders: [] });
+    for (const t of this.db.prepare("SELECT * FROM teams WHERE class != 'RET'").all() as any[]) this.teams.set(t.id, { ...t, strength: 0, riders: [] });
     for (const r of this.riders.values()) this.teams.get(r.teamId)?.riders.push(r.id);
     for (const t of this.teams.values()) {
       const avgs = t.riders.map(id => this.riders.get(id)!.avg).sort((a, b) => b - a).slice(0, 8);
@@ -113,7 +130,7 @@ export class Season {
     const m = this.committed.get(teamId);
     if (!mandatory) {
       const days = daysBetween(spec.race.start_date, spec.race.end_date) + 1;
-      const progress = Math.min(1, Math.max(0.08, (daysBetween(SEASON_START, spec.race.start_date) + 30) / 300));
+      const progress = Math.min(1, Math.max(0.08, (daysBetween(yearStart(), spec.race.start_date) + 30) / 300));
       if (this.usedBudget(teamId) + per * days > this.budget(t) * progress) return false;
     }
     for (let d = spec.race.start_date; d <= spec.race.end_date; d = addDays(d, 1)) {
@@ -136,7 +153,7 @@ export class Season {
     return f;
   }
   available(riderId: number, date: string) {
-    const s = this.state.get(riderId)!;
+    const s = this.state.get(riderId); if (!s) return false;
     return !(s.injury_until && s.injury_until > date) && !(s.busy_until && s.busy_until > date) && s.fatigue < 0.85;
   }
   /** Ploegranking: UCI-punten (seizoen) van de beste 10 + basis uit sterkte */
@@ -258,7 +275,7 @@ export class Season {
   selectRiders(spec: RaceSpec, teamId: string, n: number, R: Rng = this.R) {
     const race = spec.race; const imp = importance(race.class, race.id);
     const t = this.teams.get(teamId)!;
-    const progress = Math.max(0.1, daysBetween(SEASON_START, race.start_date) / 300);
+    const progress = Math.max(0.1, daysBetween(yearStart(), race.start_date) / 300);
     const pool = t.riders.filter(id => this.available(id, race.start_date) && (!this.manual || teamId !== this.focus || canRideFor(this, id, spec)));
     if (pool.length < 4) return [];
     const fits = pool.map(id => this.fit(id, spec));
@@ -277,7 +294,7 @@ export class Season {
       if (small && (t.class === 'WT' || t.class === 'PRT') && !peak && !(this.manual && teamId === this.focus)) {
         const avg = this.riders.get(id)!.avg;
         if (avg >= 80) {
-          const early = race.start_date < '2027-03-20';
+          const early = race.start_date < D('03-20');
           const prep = ['it', 'es', 'fr', 'be', 'nl'].includes(race.country ?? '') && s.peaks.some(p => { const d = daysBetween(race.start_date, p.date); return d >= 6 && d <= 24; });   // opbouw in de klassieke wielerlanden
           if (avg >= 86 && !early && !prep) return { id, sc: -80 + Math.min(0, sc) };   // echte toppers: alleen als noodreserve, ook als het in hun programma stond
           if (!(hasProgram && s.program.includes(race.id))) sc -= early || prep ? 2 : 7;
@@ -300,7 +317,7 @@ export class Season {
     if (spec.flatStages >= Math.max(1, spec.stages.length * 0.3)) {
       const best = pool.slice().sort((a, b) => sprintFit(this.riders.get(b)!) - sprintFit(this.riders.get(a)!))[0];
       const bs = best && this.state.get(best)!;
-      const starOut = smallRace && (t.class === 'WT' || t.class === 'PRT') && best && this.riders.get(best)!.avg >= 86 && race.start_date >= '2027-03-20' && !(this.manual && teamId === this.focus)
+      const starOut = smallRace && (t.class === 'WT' || t.class === 'PRT') && best && this.riders.get(best)!.avg >= 86 && race.start_date >= D('03-20') && !(this.manual && teamId === this.focus)
         && !(['it', 'es', 'fr', 'be', 'nl'].includes(race.country ?? '') && this.state.get(best)!.peaks.some(p => { const d = daysBetween(race.start_date, p.date); return d >= 6 && d <= 24; }));
       if (best && bs && !starOut && !picked.includes(best) && sprintFit(this.riders.get(best)!) > 60 && !(bs.program.length && !bs.program.includes(race.id))
         && bs.race_days < bs.target_days * progress * 1.25) picked[picked.length - 1] = best;
@@ -346,7 +363,7 @@ export class Season {
     const race = spec.race;
     let startlist: { id: number; team: string }[] = [];
     if (race.class === 'NC') {
-      const cands = [...this.riders.values()].filter(r => r.nation === race.country && r.teamClass !== 'FA' && r.teamClass !== 'CLUB' && r.teamClass !== 'LOC' && this.available(r.id, race.start_date));
+      const cands = [...this.riders.values()].filter(r => r.nation === race.country && r.teamClass !== 'FA' && r.teamClass !== 'CLUB' && r.teamClass !== 'LOC' && r.teamClass !== 'RET' && this.available(r.id, race.start_date));
       cands.sort((a, b) => b.avg - a.avg);
       startlist = cands.slice(0, 150).map(r => ({ id: r.id, team: r.teamId }));
     } else {
@@ -558,6 +575,7 @@ export class Season {
     const sp = this.db.prepare("SELECT id FROM sponsors WHERE status = 'aanbod' AND expires = ?").get(d) as any;
     if (sp) return `sponsor:${sp.id}`;
     const tr = transferStop(this, d); if (tr) return tr;
+    if (d === D('12-13') && managerOffer(this)) return 'melding:het bestuur biedt je een nieuw contract aan (zie Bestuur)';
     const target = addDays(d, SELECT_LEAD);
     for (const sp of this.specs) {
       if (sp.race.start_date !== target || !this.entries.get(sp.race.id)?.has(this.focus!)) continue;
@@ -577,7 +595,13 @@ export class Season {
     for (const s of this.specs) if (s.race.start_date <= addDays(this.date, ENTRY_LEAD) && this.status.get(s.race.id) === 'gepland') this.decideEntries(s);
     while (this.date <= until) {
       const d = this.date;
+      if (+d.slice(0, 4) > this.year) {   // v0.13: jaarwissel
+        this.save(); this.beforeRollover?.(this); newSeason(this);
+        for (const s of this.specs) if (s.race.start_date <= addDays(d, ENTRY_LEAD) && this.status.get(s.race.id) === 'gepland') this.decideEntries(s);
+        reason = reason ?? null;
+      }
       if (stopAtDecision && d !== startDate) { const why = this.decisionBefore(d); if (why) { reason = why; break; } }
+      if (this.phase === 'aanbod') { reason = 'banen'; break; }
       offerInvitations(this, d);
       const lead = addDays(d, ENTRY_LEAD);
       for (const s of this.specs) if (s.race.start_date === lead && this.status.get(s.race.id) === 'gepland') this.decideEntries(s);
@@ -591,7 +615,7 @@ export class Season {
       if (d.slice(8) === '01' && d.slice(5, 7) !== '01') { if (this.manual) snapshotStart(this, d); developMonthly(this, d); }
       if (this.manual) {
         if (d.slice(8) === '01') { logReputation(this, d); monthlyFinances(this, d); if (delegationMode(this.db, 'programma') === 'automatisch') autoProgram(this); }
-        expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d); scoutDaily(this, d); decideOffers(this, d); transferDaily(this, d); marketDaily(this, d); autoContracts(this); boardMonthly(this, d); boardDaily(this, d); decideStaffOffers(this, d); monthReportDaily(this, d); trainingDaily(this, d); foundingDaily(this, d);
+        expireOffers(this, d); maybeSponsorOffer(this, d); campsDaily(this, d); scoutDaily(this, d); decideOffers(this, d); transferDaily(this, d); marketDaily(this, d); autoContracts(this); boardMonthly(this, d); boardDaily(this, d); decideStaffOffers(this, d); monthReportDaily(this, d); trainingDaily(this, d); foundingDaily(this, d); careerDaily(this, d);
       }
       this.daily(d);
       this.date = addDays(d, 1);
